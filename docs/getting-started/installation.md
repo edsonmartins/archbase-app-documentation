@@ -5,97 +5,120 @@ sidebar_position: 1
 
 # Instalação
 
-Este guia mostra como instalar e configurar o Archbase Framework em seu projeto Java.
+Este guia mostra como adicionar o Archbase Framework a um projeto Spring Boot e quais propriedades ele exige.
 
 ## Requisitos
 
-- **Java** 17 ou superior
-- **Spring Boot** 3.2+ ou 3.5+
-- **Maven** 3.8+ ou **Gradle** 8.x
+| Archbase | Spring Boot | Java | Build |
+|----------|-------------|------|-------|
+| 3.5.0 | 4.1.x (o framework é construído com 4.1.2) | 25 | Maven 3.6+ ou Gradle |
 
-## Escolha o Starter Certo
+A linha 1.x fica na branch `V1` do repositório e não é coberta por esta documentação.
 
-O Archbase oferece três opções de starter, dependendo das suas necessidades:
+Não há BOM do Archbase: o pom raiz herda do `spring-boot-starter-parent` e cada artefato `br.com.archbase` é
+declarado com a versão explícita. Use a **mesma versão** em todos os módulos Archbase da aplicação.
 
-| Starter | Descrição | Quando Usar |
-|---------|-----------|-------------|
-| `archbase-starter-core` | Apenas core DDD básico | Projetos simples sem segurança/multi-tenancy |
-| `archbase-starter-security` | Core + segurança JWT | Projetos com autenticação mas sem multi-tenancy |
-| `archbase-starter` | Todos os módulos | Aplicações corporativas completas |
+## Escolha o starter
 
-## Instalação com Maven
+| Starter | O que traz | Quando usar |
+|---------|------------|-------------|
+| `archbase-starter-core` | Repositórios JPA (`ArchbaseCommonJpaRepository`), RSQL, validação, auditoria JPA, configuração MVC, resolvedor de tenant do Hibernate | Aplicação sem login do Archbase |
+| `archbase-starter-security` | `archbase-security` (JWT, cadeia de filtros, `@HasPermission`, criação das tabelas de segurança) e `archbase-starter-multitenancy` | Raramente sozinho: sem o core, a aplicação declara os próprios repositórios com `@EnableJpaRepositories` |
+| `archbase-starter-multitenancy` | Interceptor que lê `X-TENANT-ID`/`X-COMPANY-ID` e propagação do contexto para `@Async` | Já vem com os dois anteriores |
+| `archbase-starter` | `starter-core` + `starter-security` + `starter-multitenancy` | Aplicação com login e tenant (recomendado) |
 
-### Starter Completo (Recomendado para aplicações corporativas)
+O `archbase-starter-security` **sempre** traz o multitenancy: as entidades de segurança usam `@TenantId` e não
+gravam sem o resolvedor de tenant. Não existe combinação "segurança sem multi-tenancy"; numa aplicação de um tenant
+só, o tenant é o de `archbase.app.tenant.default.id`.
+
+Starters opcionais, fora do `archbase-starter`: `archbase-starter-hypersistence` (tipos JSON, array e range),
+`archbase-starter-flyway`, `archbase-starter-messaging` (workers sem JPA de aplicação nem Spring Security),
+`archbase-starter-analytics` e `archbase-starter-offline-sync`. Os módulos `archbase-security-oidc` (IdP externo) e
+`archbase-controlplane` também são opcionais e só criam beans quando a aplicação os liga por propriedade.
+
+## Maven
 
 ```xml title="pom.xml"
+<properties>
+    <java.version>25</java.version>
+    <archbase.version>3.5.0</archbase.version>
+</properties>
+
 <dependencies>
-    <!-- Archbase Starter com todos os módulos -->
     <dependency>
         <groupId>br.com.archbase</groupId>
         <artifactId>archbase-starter</artifactId>
         <version>${archbase.version}</version>
     </dependency>
+
+    <!-- O Archbase não traz servidor web -->
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+
+    <!-- Nem driver de banco: declare o seu -->
+    <dependency>
+        <groupId>org.postgresql</groupId>
+        <artifactId>postgresql</artifactId>
+        <scope>runtime</scope>
+    </dependency>
 </dependencies>
-
-<properties>
-    <archbase.version>1.0.0</archbase.version>
-    <java.version>17</java.version>
-</properties>
 ```
 
-### Starter com Segurança (sem multi-tenancy)
+:::caution H2 não vem mais junto
+Até a 3.5.0 o `archbase-validation` trazia o H2 em escopo `compile`; sem `spring.datasource.url`, a aplicação subia
+com um banco em memória em vez de falhar. Agora o driver é responsabilidade da aplicação. Quem usa H2 em teste
+declara `com.h2database:h2` com `<scope>test</scope>`.
+:::
 
-```xml title="pom.xml"
-<dependency>
-    <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-starter-security</artifactId>
-    <version>${archbase.version}</version>
-</dependency>
-```
-
-### Starter Core (básico)
-
-```xml title="pom.xml"
-<dependency>
-    <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-starter-core</artifactId>
-    <version>${archbase.version}</version>
-</dependency>
-```
-
-## Instalação com Gradle
-
-### Starter Completo
+## Gradle
 
 ```groovy title="build.gradle"
-dependencies {
-    implementation 'br.com.archbase:archbase-starter:1.0.0'
-}
-
 java {
-    sourceCompatibility = '17'
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
 }
-```
 
-### Starter com Segurança
-
-```groovy title="build.gradle"
 dependencies {
-    implementation 'br.com.archbase:archbase-starter-security:1.0.0'
+    implementation 'br.com.archbase:archbase-starter:3.5.0'
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    runtimeOnly 'org.postgresql:postgresql'
 }
 ```
 
-### Starter Core
+## Configuração obrigatória
 
-```groovy title="build.gradle"
-dependencies {
-    implementation 'br.com.archbase:archbase-starter-core:1.0.0'
-}
+Com o `archbase-starter` (ou o `archbase-starter-security`), estas propriedades **não têm valor padrão**: sem
+qualquer uma delas o placeholder não resolve e a aplicação não sobe.
+
+```yaml title="src/main/resources/application.yml"
+archbase:
+  security:
+    jwt:
+      secret-key: ${JWT_SECRET}         # Base64 padrão (não URL-safe), >= 32 bytes decodificados
+      token-expiration: 3600000         # ms (1 hora)
+      refresh-expiration: 604800000     # ms (7 dias)
+    whitelist: /api/v1/public/**        # rotas públicas separadas por vírgula; "" é válido
+    cors:
+      allowed-origins: https://app.minhaempresa.com
+      allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+      allowed-headers: "*"
+      allow-credentials: true
 ```
 
-## Configuração Básica
+Gere a chave com `openssl rand -base64 48`.
 
-### application.yml
+Sem obrigatoriedade, mas sem efeito se vazias:
+
+| Propriedade | O que acontece se ficar vazia |
+|-------------|-------------------------------|
+| `archbase.security.scan-packages` | Nenhum `@HasPermission` é sincronizado com o cadastro de ações |
+| `archbase.security.crypto.key` | Ativar MFA falha (a chave AES cifra o segredo em repouso) |
+| `archbase.app.tenant.default.id` | Operação sem tenant no contexto usa `archbase` e registra WARN |
+
+## Banco e pacotes da aplicação
 
 ```yaml title="src/main/resources/application.yml"
 spring:
@@ -107,122 +130,111 @@ spring:
     password: senha
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: update   # para desenvolvimento; em produção, use migração (Flyway)
 
 archbase:
-  # Multi-tenancy (opcional, requer archbase-starter)
-  multitenancy:
-    enabled: true
-    scan-packages: com.minhaempresa.minhaapp
-
-  # Segurança (opcional, requer archbase-starter-security)
+  app:
+    jpa:
+      entities: com.minhaempresa.minhaapp.domain
+      repositories: com.minhaempresa.minhaapp.repository
+    tenant:
+      default:
+        id: archbase
   security:
-    enabled: true
-    jwt:
-      secret: ${JWT_SECRET:chave-secreta-minima-32-caracteres}
-      expiration: ${JWT_EXPIRATION:86400000}
+    scan-packages: com.minhaempresa.minhaapp
 ```
 
-### application.properties
+O `archbase-starter-core` declara o pacote das entidades de segurança com `@EntityScan`, e o starter de segurança
+declara os repositórios dela. Com isso o Spring Boot deixa de varrer os pacotes da aplicação por conta própria:
+informe os seus em `archbase.app.jpa.entities` e `archbase.app.jpa.repositories`. Cada interface encontrada ali vira
+um repositório com a implementação `CommonArchbaseJpaRepository`, que é a que sustenta os métodos extras de
+`ArchbaseCommonJpaRepository`. Quem prefere anotação declara o equivalente:
 
-```properties title="src/main/resources/application.properties"
-spring.application.name=minha-aplicacao
-
-# Database
-spring.datasource.url=jdbc:postgresql://localhost:5432/meudb
-spring.datasource.username=usuario
-spring.datasource.password=senha
-spring.jpa.hibernate.ddl-auto=update
-
-# Archbase Multi-tenancy
-archbase.multitenancy.enabled=true
-archbase.multitenancy.scan-packages=com.minhaempresa.minhaapp
-
-# Archbase Security
-archbase.security.enabled=true
-archbase.security.jwt.secret=chave-secreta-minima-32-caracteres
-archbase.security.jwt.expiration=86400000
+```java
+@SpringBootApplication
+@EntityScan("com.minhaempresa.minhaapp.domain")
+@EnableJpaRepositories(basePackages = "com.minhaempresa.minhaapp.repository",
+                       repositoryBaseClass = CommonArchbaseJpaRepository.class)
+public class MinhaAplicacao { }
 ```
 
-## Módulos Individuais
+As tabelas de segurança são criadas na subida pelo `archbase.security.schema.mode=apply` (padrão): a rotina compara
+as entidades de segurança com o banco e cria só o que falta, sem nunca remover ou alterar o que existe.
 
-Você também pode adicionar módulos individualmente para ter controle granular:
+## Módulos individuais
+
+Os starters são a forma recomendada. Módulos avulsos também podem ser declarados, sempre com a mesma versão:
 
 ```xml
-<!-- Core DDD -->
-<dependency>
-    <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-domain-driven-design</artifactId>
-</dependency>
-
-<!-- Event-Driven / CQRS -->
+<!-- CQRS em memória: não tem auto-configuração, a aplicação importa MessageBusSpringConfiguration -->
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-event-driven</artifactId>
+    <version>3.5.0</version>
 </dependency>
 
-<!-- Multi-tenancy -->
+<!-- Objetos de valor brasileiros (nenhum starter traz) -->
 <dependency>
     <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-multitenancy</artifactId>
+    <artifactId>archbase-value-objects</artifactId>
+    <version>3.5.0</version>
 </dependency>
 
-<!-- Security -->
+<!-- Regras de arquitetura para testes -->
 <dependency>
     <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-security</artifactId>
-</dependency>
-
-<!-- Query com RSQL -->
-<dependency>
-    <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-query</artifactId>
-</dependency>
-
-<!-- Validation -->
-<dependency>
-    <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-validation</artifactId>
+    <artifactId>archbase-architecture-rules</artifactId>
+    <version>3.5.0</version>
+    <scope>test</scope>
 </dependency>
 ```
 
-## Verificando a Instalação
+## Verificando a instalação
 
-Crie uma classe de teste para verificar se tudo está funcionando:
+```java title="src/test/java/com/minhaempresa/minhaapp/ArchbaseInstalacaoTest.java"
+import br.com.archbase.query.rsql.jpa.ArchbaseRSQLJPASupport;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 
-```java title="src/test/java/com/minhaempresa/ArchbaseTest.java"
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
 @SpringBootTest
-class ArchbaseInstallationTest {
+class ArchbaseInstalacaoTest {
 
-    @Autowired(required = false)
+    @Autowired
     private ApplicationContext context;
 
     @Test
-    void contextLoads() {
-        assertNotNull(context);
-        System.out.println("Archbase instalado com sucesso!");
-        System.out.println("Beans disponíveis: " + context.getBeanDefinitionCount());
+    void sobeComOArchbase() {
+        // registrado pelo archbase-starter-core com archbase.rsql.enabled=true (padrão)
+        assertFalse(context.getBeansOfType(ArchbaseRSQLJPASupport.class).isEmpty());
     }
 }
 ```
 
-## Suporte a Spring Boot
+O teste precisa de um banco: aponte `spring.datasource.*` para um banco de teste (Testcontainers, ou H2 declarado
+em escopo `test`).
 
-| Versão Archbase | Spring Boot | Java |
-|-----------------|-------------|------|
-| 1.x | 3.2.x - 3.5.x | 17+ |
+## Solução de problemas
 
-## Próximos Passos
+:::danger `Could not resolve placeholder 'archbase.security.jwt.secret-key'`
+Falta uma das propriedades obrigatórias de JWT, whitelist ou CORS. Todas estão listadas em
+[Configuração obrigatória](#configuração-obrigatória).
+:::
+
+:::danger `Not a managed type` ou repositório da aplicação não encontrado
+Os pacotes da aplicação não estão em `archbase.app.jpa.entities` / `archbase.app.jpa.repositories` (ou em
+`@EntityScan` / `@EnableJpaRepositories`).
+:::
+
+:::danger `Failed to determine a suitable driver class`
+Não há driver nem `spring.datasource.url`. Desde a 3.5.0 o H2 não vem mais junto.
+:::
+
+## Próximos passos
 
 - [Quick Start](/docs/getting-started/quick-start) - Crie seu primeiro projeto
 - [Estrutura do Projeto](/docs/getting-started/project-structure) - Organização recomendada
-
-## Solução de Problemas
-
-:::danger Erro: NoSuchBeanDefinitionException
-Certifique-se de que adicionou `@EnableArchbase` ou está usando o starter correto.
-:::
-
-:::danger Erro: Falha na auto-configuração
-Verifique se as dependências do Spring Boot estão compatíveis com a versão do Archbase.
-:::
+- [archbase-starter](/docs/modulos/starter) - O que cada starter liga

@@ -5,387 +5,245 @@ sidebar_position: 5
 
 # Tratamento de Erros
 
-O Archbase fornece um sistema centralizado de tratamento de erros com exceções e respostas padronizadas.
+Com `archbase-starter-core` (ou `archbase-starter`) numa aplicação Spring MVC, o módulo
+[archbase-error-handling](/docs/modulos/error-handling) já está ativo: toda exceção que sai de um `@RestController`
+vira um JSON com `code` e `message`, e o status HTTP sai da própria exceção. Você **não** precisa escrever um
+`@RestControllerAdvice` global — escrever um faz as duas soluções competirem pela mesma exceção.
 
-## Exceções do Framework
+Este guia mostra os padrões de uso. A referência completa (handlers, propriedades, códigos padrão) está na página do
+módulo.
 
-| Exceção | HTTP Status | Quando Usar |
-|----------|-------------|-------------|
-| `ResourceNotFoundException` | 404 | Recurso não encontrado |
-| `ValidationException` | 400 | Erro de validação |
-| `BusinessRuleException` | 422 | Violação de regra de negócio |
-| `ConflictException` | 409 | Conflito de dados |
-| `UnauthorizedException` | 401 | Não autenticado |
-| `ForbiddenException` | 403 | Sem permissão |
-| `ArchbaseException` | 500 | Erro genérico |
+:::info O framework não traz exceções de domínio
+Não existem `ResourceNotFoundException`, `BusinessRuleException`, `ConflictException` ou afins no Archbase. Crie as
+exceções do seu domínio; o módulo só decide como cada uma vira resposta.
+:::
 
-## Exceções de Domínio
+## 1. Exceções de domínio com status
 
-### ResourceNotFoundException
-
-```java
-@Service
-public class ClienteService {
-
-    private final ClienteRepository repository;
-
-    public Cliente buscarPorId(UUID id) {
-        return repository.findById(id)
-            .orElseThrow(() -> new ResourceNotFoundException(
-                "Cliente não encontrado",
-                id
-            ));
-    }
-}
-```
-
-**Resposta:**
-```json
-{
-  "timestamp": "2024-12-28T10:30:00Z",
-  "status": 404,
-  "error": "Not Found",
-  "message": "Cliente não encontrado",
-  "path": "/api/v1/clientes/123",
-  "resourceId": "123"
-}
-```
-
-### ValidationException
+O jeito mais simples: uma hierarquia própria com `@ResponseStatus`. A anotação é **herdada** — vale para as
+subclasses.
 
 ```java
-@Service
-public class PedidoService {
+import br.com.archbase.error.annotations.ArchbaseResponseErrorCode;
+import br.com.archbase.error.annotations.ArchbaseResponseErrorProperty;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
-    public void criar(Pedido pedido) {
-        ValidationResult result = pedido.validate();
+@ResponseStatus(HttpStatus.NOT_FOUND)
+public class RecursoNaoEncontradoException extends RuntimeException {
+    public RecursoNaoEncontradoException(String mensagem) {
+        super(mensagem);
+    }
+}
 
-        if (!result.isValid()) {
-            throw new ValidationException(
-                "Erro de validação do pedido",
-                result.getErrors()
-            );
-        }
+@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+public class RegraDeNegocioException extends RuntimeException {
+    public RegraDeNegocioException(String mensagem) {
+        super(mensagem);
+    }
+}
 
-        repository.save(pedido);
+// herda o 422 da superclasse
+@ArchbaseResponseErrorCode("CAIXA_ABERTO")
+public class CaixaAbertoException extends RegraDeNegocioException {
+
+    @ArchbaseResponseErrorProperty
+    private final String caixaId;
+
+    public CaixaAbertoException(String caixaId) {
+        super("Caixa " + caixaId + " ainda está aberto");
+        this.caixaId = caixaId;
     }
 }
 ```
-
-**Resposta:**
-```json
-{
-  "timestamp": "2024-12-28T10:30:00Z",
-  "status": 400,
-  "error": "Bad Request",
-  "message": "Erro de validação do pedido",
-  "errors": [
-    {
-      "field": "clienteId",
-      "message": "Cliente é obrigatório"
-    },
-    {
-      "field": "itens",
-      "message": "Pedido deve ter ao menos um item"
-    }
-  ]
-}
-```
-
-### BusinessRuleException
 
 ```java
 @Service
 public class CaixaService {
 
-    public void fecharCaixa(UUID caixaId, UUID operadorId) {
-        Caixa caixa = caixaRepository.findById(caixaId)
-            .orElseThrow(() -> new ResourceNotFoundException("Caixa", caixaId));
-
+    public void fechar(String caixaId) {
+        Caixa caixa = repository.findById(caixaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Caixa não encontrado: " + caixaId));
         if (!caixa.podeSerFechado()) {
-            throw new BusinessRuleException(
-                "Caixa não pode ser fechado",
-                "CAIXA_ABERTO",
-                Map.of("status", caixa.getStatus(), "saldo", caixa.getSaldo())
-            );
+            throw new CaixaAbertoException(caixaId);
         }
-
-        caixa.fechar(operadorId);
-        caixaRepository.save(caixa);
+        // ...
     }
 }
 ```
 
-**Resposta:**
+Respostas:
+
+```text
+404  {"code":"com.exemplo.dominio.RecursoNaoEncontradoException","message":"Caixa não encontrado: 7"}
+422  {"code":"CAIXA_ABERTO","message":"Caixa 7 ainda está aberto","caixaId":"7"}
+```
+
+Sem `@ArchbaseResponseErrorCode`, o `code` é o nome completo da classe. Para trocá-lo sem mexer na classe:
+
+```properties
+archbase.error.handling.codes.com.exemplo.dominio.RecursoNaoEncontradoException=NAO_ENCONTRADO
+```
+
+O corpo **não** tem `status`, `timestamp` nem `path`: o status está só na resposta HTTP.
+
+### Alternativas para o status
+
+- `throw new ResponseStatusException(HttpStatus.CONFLICT, "E-mail já cadastrado")` — o status e o `detail` (como
+  `message`) são respeitados.
+- `ArchbaseRuntimeException`, que recebe um `MessageSource` e um `HttpStatus` no construtor; útil quando a mensagem
+  vem de um arquivo de mensagens. O `code` da resposta continua sendo o nome da classe, não o `getCode()` dela.
+
+## 2. Validação de entrada (Bean Validation)
+
+`@Valid` no corpo da requisição dá 400 com `fieldErrors`, sem código adicional:
+
+```java
+public record NovoClienteDto(@NotBlank String nome, @Email String email) {}
+
+@PostMapping
+public ClienteDto criar(@Valid @RequestBody NovoClienteDto dto) { ... }
+```
+
 ```json
 {
-  "timestamp": "2024-12-28T10:30:00Z",
-  "status": 422,
-  "error": "Unprocessable Entity",
-  "message": "Caixa não pode ser fechado",
-  "code": "CAIXA_ABERTO",
-  "details": {
-    "status": "ABERTO",
-    "saldo": 150.00
-  }
+  "code": "VALIDATION_FAILED",
+  "message": "A validação falhou para o objeto='novoClienteDto'. Contagem de erros: 1",
+  "fieldErrors": [
+    { "code": "REQUIRED_NOT_BLANK", "property": "nome", "message": "must not be blank", "rejectedValue": "" }
+  ]
 }
 ```
 
-### ConflictException
+Também dão 400:
+
+- `ConstraintViolationException` — validação de método ou a validação do Hibernate no commit, mesmo quando chega
+  embrulhada (como causa, até 10 níveis) numa `TransactionSystemException`;
+- `HttpMessageNotReadableException` (JSON malformado), `TypeMismatchException` (`?idade=abc`).
+
+Para trocar o código ou a mensagem de um erro de campo:
+
+```properties
+archbase.error.handling.codes.email.Email=EMAIL_INVALIDO
+archbase.error.handling.messages.email.Email=Informe um e-mail válido
+```
+
+## 3. Validação de domínio (`validate()`)
+
+Entidades de domínio (`DomainEntityBase`) devolvem um `ValidationResult` em `validate()` — ver
+[archbase-validation](/docs/modulos/validation). O resultado **não** é convertido em resposta sozinho: lance uma
+exceção sua com o status desejado e, se quiser, exponha os erros como propriedade.
 
 ```java
-@Service
-public class UsuarioService {
+import br.com.archbase.ddd.domain.contracts.ValidationError;
+import br.com.archbase.ddd.domain.contracts.ValidationResult;
+import br.com.archbase.error.annotations.ArchbaseResponseErrorCode;
+import br.com.archbase.error.annotations.ArchbaseResponseErrorProperty;
 
-    public Usuario criar(Usuario usuario) {
-        if (repository.existsByEmail(usuario.getEmail())) {
-            throw new ConflictException(
-                "Já existe um usuário com este e-mail",
-                "EMAIL_DUPLICADO",
-                "email"
-            );
-        }
-        return repository.save(usuario);
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+@ArchbaseResponseErrorCode("DOMINIO_INVALIDO")
+public class DominioInvalidoException extends RuntimeException {
+
+    @ArchbaseResponseErrorProperty("erros")
+    private final List<String> erros;
+
+    public DominioInvalidoException(ValidationResult resultado) {
+        super("Dados inválidos");
+        this.erros = resultado.getErrors().stream()
+                .map(e -> e.getField() + ": " + e.getMessage())
+                .toList();
     }
+}
+
+ValidationResult resultado = pedido.validate();
+if (!resultado.isValid()) {
+    throw new DominioInvalidoException(resultado);
 }
 ```
 
-## Exceções Customizadas
+As exceções `ArchbaseValidationException` do `archbase-validation` não têm `@ResponseStatus`: lançadas como estão,
+respondem **500**.
+
+## 4. Segurança
+
+Não precisa tratar nada:
+
+| Situação | Status | `code` |
+|---|---|---|
+| `@HasPermission` negado (`AuthorizationDeniedException`) ou `AccessDeniedException` | 403 | `ACCESS_DENIED` |
+| Sem autenticação no contexto (`AuthenticationCredentialsNotFoundException`, `InsufficientAuthenticationException`) | 401 | `AUTH_CREDENTIALS_NOT_FOUND`, `INSUFFICIENT_AUTHENTICATION` |
+| `BadCredentialsException`, `LockedException`, `DisabledException` etc. lançadas no controller | 400 | `BAD_CREDENTIALS`, `ACCOUNT_LOCKED`, ... |
+
+Erros que acontecem nos **filtros** do Spring Security (token ausente ou inválido) não chegam ao controller e não
+passam por este módulo.
+
+## 5. Conflito de versão
+
+`ObjectOptimisticLockingFailureException` (campo `@Version` desatualizado) vira 409 com `code`
+`OPTIMISTIC_LOCKING_ERROR` e as propriedades `identifier` e `persistentClassName`.
+
+## 6. Exceção de terceiros: handler próprio
+
+Para uma exceção que você não controla (sem `@ResponseStatus`), escreva um handler e dê `@Order` a ele:
 
 ```java
-package com.exemplo.domain.exception;
+@Component
+@Order(0)
+public class IntegridadeHandler extends AbstractArchbaseApiExceptionHandler {
 
-public class EstoqueInsuficienteException extends BusinessRuleException {
+    public IntegridadeHandler(ArchbaseErrorHandlingProperties properties) {
+        super(properties);
+    }
 
-    public EstoqueInsuficienteException(UUID produtoId, int solicitado, int disponivel) {
-        super(
-            String.format("Estoque insuficiente para o produto %s: solicitado=%d, disponível=%d",
-                produtoId, solicitado, disponivel),
-            "ESTOQUE_INSUFICIENTE",
-            Map.of(
-                "produtoId", produtoId,
-                "solicitado", solicitado,
-                "disponivel", disponivel
-            )
-        );
+    @Override
+    public boolean canHandle(Throwable exception) {
+        return exception instanceof DataIntegrityViolationException;
+    }
+
+    @Override
+    public ArchbaseApiErrorResponse handle(Throwable exception) {
+        return new ArchbaseApiErrorResponse(HttpStatus.CONFLICT, getErrorCode(exception), "Registro em conflito");
     }
 }
 ```
 
-## Global Exception Handler
+Imports: `br.com.archbase.error.handling.ArchbaseApiErrorResponse`,
+`br.com.archbase.error.handling.ArchbaseErrorHandlingProperties`,
+`br.com.archbase.error.handling.handler.AbstractArchbaseApiExceptionHandler`.
+
+## 7. Produção
+
+```properties
+# troca a mensagem dos 5xx por "Erro interno do servidor" (o log continua com a mensagem real)
+archbase.error.handling.hide-server-error-messages=true
+# pilha completa nos 5xx; os 4xx continuam em WARN, com pilha só em DEBUG
+archbase.error.handling.exception-logging=WITH_STACKTRACE
+```
+
+Sem `hide-server-error-messages=true`, a mensagem de um 500 (SQL, nomes de classe) vai para o cliente.
+
+## 8. Testando
+
+Exceções de serviço se testam com AssertJ, sem Spring:
 
 ```java
-@RestControllerAdvice
-public class GlobalExceptionHandler {
-
-    private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-
-    @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNotFound(
-            ResourceNotFoundException ex,
-            HttpServletRequest request) {
-
-        ErrorResponse response = ErrorResponse.builder()
-            .timestamp(Instant.now())
-            .status(HttpStatus.NOT_FOUND.value())
-            .error("Not Found")
-            .message(ex.getMessage())
-            .path(request.getRequestURI())
-            .resourceId(ex.getResourceId())
-            .build();
-
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
-    }
-
-    @ExceptionHandler(ValidationException.class)
-    public ResponseEntity<ValidationErrorResponse> handleValidation(
-            ValidationException ex,
-            HttpServletRequest request) {
-
-        ValidationErrorResponse response = ValidationErrorResponse.builder()
-            .timestamp(Instant.now())
-            .status(HttpStatus.BAD_REQUEST.value())
-            .error("Bad Request")
-            .message(ex.getMessage())
-            .path(request.getRequestURI())
-            .errors(ex.getErrors())
-            .build();
-
-        return ResponseEntity.badRequest().body(response);
-    }
-
-    @ExceptionHandler(BusinessRuleException.class)
-    public ResponseEntity<ErrorResponse> handleBusinessRule(
-            BusinessRuleException ex,
-            HttpServletRequest request) {
-
-        ErrorResponse response = ErrorResponse.builder()
-            .timestamp(Instant.now())
-            .status(HttpStatus.UNPROCESSABLE_ENTITY.value())
-            .error("Unprocessable Entity")
-            .message(ex.getMessage())
-            .path(request.getRequestURI())
-            .code(ex.getCode())
-            .details(ex.getDetails())
-            .build();
-
-        return ResponseEntity.unprocessableEntity().body(response);
-    }
-
-    @ExceptionHandler(ConflictException.class)
-    public ResponseEntity<ErrorResponse> handleConflict(
-            ConflictException ex,
-            HttpServletRequest request) {
-
-        ErrorResponse response = ErrorResponse.builder()
-            .timestamp(Instant.now())
-            .status(HttpStatus.CONFLICT.value())
-            .error("Conflict")
-            .message(ex.getMessage())
-            .path(request.getRequestURI())
-            .code(ex.getCode())
-            .field(ex.getField())
-            .build();
-
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
-    }
-
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ValidationErrorResponse> handleMethodArgumentNotValid(
-            MethodArgumentNotValidException ex,
-            HttpServletRequest request) {
-
-        List<ValidationError> errors = ex.getBindingResult()
-            .getFieldErrors()
-            .stream()
-            .map(error -> ValidationError.builder()
-                .field(error.getField())
-                .message(error.getDefaultMessage())
-                .rejectedValue(error.getRejectedValue())
-                .build())
-            .toList();
-
-        ValidationErrorResponse response = ValidationErrorResponse.builder()
-            .timestamp(Instant.now())
-            .status(HttpStatus.BAD_REQUEST.value())
-            .error("Bad Request")
-            .message("Erro de validação")
-            .path(request.getRequestURI())
-            .errors(errors)
-            .build();
-
-        return ResponseEntity.badRequest().body(response);
-    }
-
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGeneric(
-            Exception ex,
-            HttpServletRequest request) {
-
-        logger.error("Erro não tratado", ex);
-
-        ErrorResponse response = ErrorResponse.builder()
-            .timestamp(Instant.now())
-            .status(HttpStatus.INTERNAL_SERVER_ERROR.value())
-            .error("Internal Server Error")
-            .message("Ocorreu um erro inesperado")
-            .path(request.getRequestURI())
-            .build();
-
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
-    }
-}
+assertThatThrownBy(() -> service.fechar("7"))
+        .isInstanceOf(CaixaAbertoException.class)
+        .hasMessageContaining("ainda está aberto");
 ```
 
-## Error Response DTOs
+A resposta HTTP se testa com `MockMvc` num contexto que carregue a auto-configuração do módulo (por exemplo
+`@SpringBootTest` + `@AutoConfigureMockMvc`):
 
 ```java
-@Data
-@Builder
-public class ErrorResponse {
-    private Instant timestamp;
-    private Integer status;
-    private String error;
-    private String message;
-    private String path;
-    private String code;
-    private String field;
-    private String resourceId;
-    private Map<String, Object> details;
-}
-
-@Data
-@Builder
-public class ValidationErrorResponse extends ErrorResponse {
-    private List<ValidationError> errors;
-}
-
-@Data
-@Builder
-public class ValidationError {
-    private String field;
-    private String message;
-    private Object rejectedValue;
-}
+mockMvc.perform(post("/api/v1/caixas/7/fechar"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("CAIXA_ABERTO"))
+        .andExpect(jsonPath("$.caixaId").value("7"));
 ```
 
-## Configuração
+## Próximos passos
 
-```yaml
-archbase:
-  error-handling:
-    enabled: true
-    include-stack-trace: false  # false em produção
-    include-message: always
-    log-errors: true
-```
-
-## Testando Exceções
-
-```java
-@SpringBootTest
-class PedidoServiceTest {
-
-    @Autowired
-    private PedidoService pedidoService;
-
-    @Test
-    void deveLancarExcecaoQuandoPedidoSemItens() {
-        // Arrange
-        CriarPedidoCommand command = new CriarPedidoCommand(
-            clienteId,
-            List.of() // sem itens
-        );
-
-        // Act & Assert
-        assertThatThrownBy(() -> pedidoService.criar(command))
-            .isInstanceOf(BusinessRuleException.class)
-            .hasMessageContaining("Pedido deve ter ao menos um item");
-    }
-
-    @Test
-    void deveLancarExcecaoQuandoClienteNaoEncontrado() {
-        assertThatThrownBy(() -> pedidoService.criar(
-            new CriarPedidoCommand(UUID.randomUUID(), List.of())
-        ))
-            .isInstanceOf(ResourceNotFoundException.class)
-            .hasMessageContaining("Cliente não encontrado");
-    }
-}
-```
-
-## Boas Práticas
-
-| Prática | Descrição |
-|---------|-----------|
-| **Exceções específicas** | Use exceções de domínio específicas |
-| **Mensagens claras** | Mensagens que ajudam o cliente a entender o erro |
-| **Códigos de erro** | Use códigos para tratamento programático |
-| **Log de erros** | Sempre logue erros não tratados |
-| **Não exponha stack** | Em produção, oculte stack traces |
-
-## Próximos Passos
-
-- [Error Handling Module](/docs/modulos/error-handling) - Documentação completa
-- [Validation](/docs/modulos/validation) - Validação de regras
-- [Testing](/docs/guias/testing) - Testando exceções
+- [archbase-error-handling](/docs/modulos/error-handling) — referência completa
+- [archbase-validation](/docs/modulos/validation)
+- [Testes](/docs/guias/testing)

@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 1000 800" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Caminho de uma consulta RSQL até a Specification, com os controles de acesso">
+  <defs>
+    <style>
+      text { font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #333; }
+      .title { font-size: 20px; font-weight: 700; fill: #1a1a1a; }
+      .h { font-size: 13px; font-weight: 700; fill: #1a1a1a; }
+      .b { font-size: 11.5px; fill: #333; }
+      .s { font-size: 10.5px; fill: #555; }
+      .code { font-family: 'JetBrains Mono', Menlo, Consolas, monospace; font-size: 11px; fill: #0c4a6e; }
+      .rej { font-size: 11px; fill: #991b1b; }
+      .num { font-size: 12px; font-weight: 700; fill: #ffffff; }
+    </style>
+    <marker id="arr" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/>
+    </marker>
+    <marker id="arrR" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#dc2626"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="800" rx="16" fill="#ffffff"/>
+  <text x="500" y="36" text-anchor="middle" class="title">RSQL: do texto do cliente à Specification</text>
+
+  <!-- Entrada -->
+  <rect x="40" y="56" width="600" height="50" rx="8" fill="#f0f9ff" stroke="#7dd3fc"/>
+  <text x="60" y="77" class="h">Consulta do cliente (entidade raiz: Produto)</text>
+  <text x="60" y="96" class="code">categoria.nome==Livros;preco=lt=50</text>
+  <path d="M340 106 L340 124" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 1 Parser -->
+  <rect x="40" y="126" width="600" height="58" rx="8" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <circle cx="62" cy="155" r="12" fill="#0284c7"/><text x="62" y="159" text-anchor="middle" class="num">1</text>
+  <text x="84" y="149" class="h">RSQLParser</text>
+  <text x="84" y="168" class="b">só os operadores de RSQLOperators e os RSQLCustomPredicate da chamada</text>
+  <path d="M640 155 L700 155" stroke="#dc2626" stroke-width="1.5" marker-end="url(#arrR)"/>
+  <rect x="702" y="136" width="260" height="38" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="714" y="159" class="rej">sintaxe inválida → RSQLParserException</text>
+  <path d="M340 184 L340 202" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 2 OR bypass -->
+  <rect x="40" y="204" width="600" height="58" rx="8" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <circle cx="62" cy="233" r="12" fill="#0284c7"/><text x="62" y="237" text-anchor="middle" class="num">2</text>
+  <text x="84" y="227" class="h">RSQLOrBypassAnalyzer (JPA e QueryDSL)</text>
+  <text x="84" y="246" class="b">seletor de addProtectedSelector pode aparecer só fora de um OR</text>
+  <path d="M640 233 L700 233" stroke="#dc2626" stroke-width="1.5" marker-end="url(#arrR)"/>
+  <rect x="702" y="214" width="260" height="38" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="714" y="237" class="rej">sob OR → IllegalArgumentException</text>
+  <path d="M340 262 L340 280" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 3 Mapeamento -->
+  <rect x="40" y="282" width="600" height="58" rx="8" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <circle cx="62" cy="311" r="12" fill="#0284c7"/><text x="62" y="315" text-anchor="middle" class="num">3</text>
+  <text x="84" y="305" class="h">Mapeamento do seletor</text>
+  <text x="84" y="324" class="b">propertyPathMapper da chamada; depois addMapping da entidade, segmento a segmento</text>
+  <path d="M340 340 L340 358" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 4 Segmentos intermediarios -->
+  <rect x="40" y="360" width="600" height="124" rx="8" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <circle cx="62" cy="389" r="12" fill="#0284c7"/><text x="62" y="393" text-anchor="middle" class="num">4</text>
+  <text x="84" y="383" class="h">Segmento intermediário: categoria</text>
+  <text x="84" y="404" class="b">associação, @Embedded ou @ElementCollection; conferido na classe dona (Produto):</text>
+  <rect x="84" y="414" width="250" height="56" rx="6" fill="#ffffff" stroke="#0284c7"/>
+  <text x="96" y="434" class="h" style="font-size:12px">lista negra</text>
+  <text x="96" y="453" class="b">sempre</text>
+  <rect x="350" y="414" width="276" height="56" rx="6" fill="#fffbeb" stroke="#f59e0b"/>
+  <text x="362" y="434" class="h" style="font-size:12px">lista branca</text>
+  <text x="362" y="453" class="b">só com strict-path-access-control=true</text>
+  <text x="362" y="466" class="s">padrão: false</text>
+  <path d="M640 422 L700 422" stroke="#dc2626" stroke-width="1.5" marker-end="url(#arrR)"/>
+  <rect x="702" y="384" width="260" height="76" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="714" y="406" class="rej">propriedade desconhecida, na lista</text>
+  <text x="714" y="422" class="rej">negra, ou fora da lista branca (modo</text>
+  <text x="714" y="438" class="rej">estrito) → IllegalArgumentException</text>
+  <text x="714" y="452" class="s">associação vira LEFT JOIN / JOIN</text>
+  <path d="M340 484 L340 502" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 5 Ultimo segmento -->
+  <rect x="40" y="504" width="600" height="92" rx="8" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <circle cx="62" cy="533" r="12" fill="#0284c7"/><text x="62" y="537" text-anchor="middle" class="num">5</text>
+  <text x="84" y="527" class="h">Último segmento: nome (em Categoria) · preco (em Produto)</text>
+  <text x="84" y="547" class="b">tem de ser atributo básico; lista branca e lista negra da classe que o declara;</text>
+  <text x="84" y="565" class="b">addOperatorWhitelist / addOperatorBlacklist para o operador usado</text>
+  <text x="84" y="584" class="s">valor convertido para o tipo do atributo (UUID, LocalDate, enum, boolean...)</text>
+  <path d="M640 550 L700 550" stroke="#dc2626" stroke-width="1.5" marker-end="url(#arrR)"/>
+  <rect x="702" y="514" width="260" height="72" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="714" y="536" class="rej">termina em associação (categoria==1),</text>
+  <text x="714" y="552" class="rej">propriedade ou operador recusado</text>
+  <text x="714" y="568" class="rej">→ IllegalArgumentException</text>
+  <path d="M340 596 L340 614" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 6 Saida -->
+  <rect x="40" y="616" width="600" height="58" rx="8" fill="#0EA5E9" stroke="#0284c7"/>
+  <circle cx="62" cy="645" r="12" fill="#ffffff"/><text x="62" y="649" text-anchor="middle" class="num" style="fill:#0284c7">6</text>
+  <text x="84" y="639" class="h" style="fill:#ffffff">Specification&lt;T&gt; (ou BooleanExpression no QueryDSL)</text>
+  <text x="84" y="658" class="b" style="fill:#ffffff">repository.findAll(spec, pageable) — o Hibernate acrescenta o filtro do @TenantId</text>
+
+  <!-- Nota ordenação -->
+  <rect x="40" y="694" width="922" height="84" rx="8" fill="#fffbeb" stroke="#f59e0b"/>
+  <text x="60" y="716" class="h">E a ordenação?</text>
+  <text x="60" y="736" class="code">ArchbaseRSQLJPASupport.toSort("categoria.nome:asc;preco,desc")</text>
+  <text x="60" y="756" class="b">passa pela lista negra (em cada segmento) e pelo propertyPathMapper, mas não pela lista branca nem por addMapping.</text>
+  <text x="60" y="772" class="s">Listas, mapeamentos e seletores protegidos são estáticos (RSQLCommonSupport): valem para a JVM inteira.</text>
+</svg>

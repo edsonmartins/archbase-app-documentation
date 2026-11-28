@@ -5,210 +5,189 @@ sidebar_position: 1
 
 # archbase-starter
 
-O **archbase-starter** é a forma mais completa de usar o Archbase Framework. Ele inclui todos os módulos em uma única dependência, ideal para aplicações corporativas completas.
-
-## O Que Está Incluído
-
-| Módulo | Descrição |
-|--------|-----------|
-| `archbase-domain-driven-design` | Entidades e Repositórios DDD |
-| `archbase-event-driven` | CQRS com Command/Event/Query Bus |
-| `archbase-security` | Autenticação JWT e autorização |
-| `archbase-multitenancy` | Suporte multi-tenant |
-| `archbase-query` | Queries com RSQL |
-| `archbase-validation` | Validação fluente |
-| `archbase-error-handling` | Tratamento centralizado de erros |
-
-## Instalação
-
-### Maven
+O **archbase-starter** é um agregador: não tem código próprio além de uma classe de configuração e junta os três
+starters de base. É a combinação recomendada para aplicação com login e tenant.
 
 ```xml
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
-### Gradle
-
 ```groovy
-implementation 'br.com.archbase:archbase-starter:${archbase.version}'
+implementation 'br.com.archbase:archbase-starter:3.5.0'
 ```
 
-## Configuração Automática
+Não há BOM do Archbase: use a mesma versão em todos os módulos `br.com.archbase` da aplicação.
 
-O `archbase-starter` configura automaticamente todos os componentes quando adicionado ao projeto. A configuração é baseada em propriedades do `application.yml`:
+## O que traz
+
+| Starter | O que registra |
+|---------|----------------|
+| `archbase-starter-core` | Configuração MVC, `@EnableJpaAuditing`, varredura dos pacotes do framework, repositórios da aplicação por propriedade, RSQL (`ArchbaseRSQLJPASupport`), `Validator` com `ArchbaseMessageInterpolator`, executor de tarefas |
+| `archbase-starter-security` | `archbase-security`: filtro JWT, cadeia de filtros padrão, segurança de método (`prePostEnabled`), endpoints de autenticação, criação das tabelas de segurança, cifragem (`ArchbaseCryptoService`) |
+| `archbase-starter-multitenancy` | Interceptor que lê `X-TENANT-ID` e `X-COMPANY-ID`, `TaskDecorator` que propaga tenant e `SecurityContext` para `@Async` |
+
+Módulos que chegam por esses starters: `archbase-domain-driven-design` (e com ele `archbase-query` e
+`archbase-error-handling`), `archbase-domain-driven-design-spec`, `archbase-multitenancy`, `archbase-validation`,
+`archbase-resource-logger` e `archbase-security`.
+
+## O que não vem
+
+| Módulo | Como usar |
+|--------|-----------|
+| `archbase-event-driven` (CQRS) | Declare a dependência e importe `MessageBusSpringConfiguration`; não há auto-configuração |
+| `archbase-value-objects` | Declare a dependência |
+| `archbase-security-oidc`, `archbase-controlplane` | Opcionais: dependência + propriedades de ativação |
+| Hypersistence, Flyway, analytics, offline-sync | Starters próprios (`archbase-starter-hypersistence` etc.) |
+| Servidor web e driver de banco | `spring-boot-starter-web` e o driver do seu banco |
+
+## O que liga por padrão
+
+| Recurso | Propriedade | Padrão |
+|---------|-------------|--------|
+| Configuração MVC, varredura dos pacotes do framework, auditoria JPA | `archbase.web.mvc.enabled` | `true` |
+| Suporte RSQL | `archbase.rsql.enabled` | `true` |
+| Tamanho máximo de página | `archbase.rsql.max-page-size` | `1000` (`<= 0` desliga) |
+| Segurança (JWT, cadeia de filtros, segurança de método, esquema de segurança) | `archbase.security.enabled` | `true` |
+| Interceptor de tenant e propagação de contexto para `@Async` | `archbase.multitenancy.enabled` | `true` |
+
+`archbase.security.enabled=false` não registra nenhum componente do módulo de segurança, mas com o Spring Security
+no classpath vale a cadeia padrão do Spring Boot, que exige autenticação em todas as rotas. A subida registra um WARN
+dizendo isso.
+
+## Configuração
+
+### Obrigatória
+
+Sem valor padrão; sem qualquer uma, a aplicação não sobe.
 
 ```yaml
 archbase:
-  # Multi-tenancy
-  multitenancy:
-    enabled: true
-    scan-packages: com.minhaempresa.minhaapp
-
-  # Segurança
   security:
-    enabled: true
     jwt:
-      secret: ${JWT_SECRET}
-      expiration: 86400000
-      refresh-expiration: 604800000
-
-  # RSQL para queries dinâmicas
-  rsql:
-    enabled: true
-    page:
-      parameter: page
-      size:
-        parameter: size
-        max: 100
+      secret-key: ${JWT_SECRET}        # Base64 padrão, >= 32 bytes decodificados (openssl rand -base64 48)
+      token-expiration: 3600000        # ms
+      refresh-expiration: 604800000    # ms
+    whitelist: ""                      # rotas públicas separadas por vírgula; vazio é válido
+    cors:
+      allowed-origins: https://app.exemplo.com
+      allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+      allowed-headers: "*"
+      allow-credentials: true
 ```
 
-## Funcionalidades Habilitadas
+Uma aplicação com cadeia própria (`CustomSecurityConfiguration`) não usa a whitelist nem o CORS, mas as chaves de JWT
+continuam obrigatórias.
 
-### 1. Domínio DDD
-
-```java
-@Entity
-@DomainEntity
-public class MinhaEntidade extends PersistenceEntityBase<MinhaEntidade, UUID> {
-    // Sua lógica de domínio aqui
-}
-```
-
-### 2. Repositórios
-
-```java
-@DomainRepository
-public interface MinhaEntidadeRepository extends Repository<MinhaEntidade, UUID, Long> {
-    // CRUD automático disponível
-}
-```
-
-### 3. CQRS / Event-Driven
-
-```java
-@Component
-public class MeuCommandHandler implements CommandHandler<CriarEntityCommand, UUID> {
-    @Override
-    public UUID handle(CriarEntityCommand command) {
-        // Lógica do comando
-    }
-}
-```
-
-### 4. Segurança JWT
-
-```java
-@RestController
-@RequestMapping("/api")
-public class MeuController {
-
-    @GetMapping("/publico")
-    @PermitAll
-    public String publico() {
-        return "Acesso livre";
-    }
-
-    @GetMapping("/protegido")
-    public String protegido() {
-        return "Apenas autenticados";
-    }
-}
-```
-
-### 5. Multi-tenancy
-
-```java
-@Entity
-@DomainEntity
-public class MinhaEntidade extends TenantPersistenceEntityBase<MinhaEntidade, UUID> {
-    // Tenant automático via @TenantAware
-}
-```
-
-### 6. Queries RSQL
-
-```java
-@GetMapping
-public Page<MinhaEntidade> buscar(
-        @RequestParam(required = false) String query,
-        Pageable pageable) {
-
-    ArchbaseSpecification<MinhaEntidade> spec =
-        ArchbaseRSQLJPASupport.toSpecification(query, MinhaEntidade.class);
-
-    return repository.findAll(spec, pageable);
-}
-```
-
-## Starters Alternativos
-
-Se você não precisa de todos os recursos, considere usar starters menores:
-
-### archbase-starter-security
-
-Inclui DDD + Segurança, sem multi-tenancy:
-
-```xml
-<dependency>
-    <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-starter-security</artifactId>
-</dependency>
-```
-
-### archbase-starter-core
-
-Apenas DDD básico, sem segurança nem multi-tenancy:
-
-```xml
-<dependency>
-    <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-starter-core</artifactId>
-</dependency>
-```
-
-## Exemplo Completo de Configuração
+### Recomendada
 
 ```yaml
-# application.yml
 spring:
-  application:
-    name: minha-app
   datasource:
     url: jdbc:postgresql://localhost:5432/meudb
     username: usuario
     password: senha
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
-
-server:
-  port: 8080
 
 archbase:
-  multitenancy:
-    enabled: true
-    scan-packages: com.minhaempresa
-
+  app:
+    jpa:
+      entities: com.minhaempresa.domain           # pacotes de entidades da aplicação
+      repositories: com.minhaempresa.repository   # pacotes de repositórios da aplicação
+      # component.scan: pacotes extras para component scan
+    tenant:
+      default:
+        id: archbase
   security:
-    enabled: true
-    method:
-      enabled: true
-    jwt:
-      secret: ${JWT_SECRET:minha-chave-secreta-de-pelo-menos-32-caracteres}
-      expiration: 86400000      # 24 horas
-      refresh-expiration: 604800000  # 7 dias
-
-  rsql:
-    enabled: true
-    case-insensitive: true
+    scan-packages: com.minhaempresa               # sem isso nenhum @HasPermission é sincronizado
+    crypto:
+      key: ${ARCHBASE_CRYPTO_KEY}                 # Base64 de 16/24/32 bytes; vazia, ativar MFA falha
 ```
 
-## Testando a Instalação
+O starter declara as entidades e os repositórios de segurança; por isso o Spring Boot não varre mais os pacotes da
+aplicação sozinho, e `archbase.app.jpa.entities` / `archbase.app.jpa.repositories` (ou `@EntityScan` /
+`@EnableJpaRepositories(repositoryBaseClass = CommonArchbaseJpaRepository.class)`) são necessárias.
+
+Os padrões de segurança preservam o comportamento de versões anteriores e deixam várias proteções desligadas. Antes
+de ir para produção, veja a [configuração de segurança](/docs/configuracao/security-config).
+
+## Uso
+
+### Entidade e repositório
+
+```java
+@Entity
+@Table(name = "PRODUTO")
+@Getter
+@Setter
+public class Produto extends TenantPersistenceEntityBase {
+
+    @Column(name = "NOME")
+    private String nome;
+}
+
+public interface ProdutoRepository extends ArchbaseCommonJpaRepository<Produto, String, Long> {
+}
+```
+
+`TenantPersistenceEntityBase` tem a coluna `TENANT_ID` com `@TenantId`: o Hibernate grava e filtra pelo tenant do
+contexto. Sem multi-tenancy, use `PersistenceEntityBase`.
+
+### Controller com permissão e RSQL
+
+```java
+@RestController
+@RequestMapping("/api/produtos")
+@ArchbaseResource(value = "PRODUTO", description = "Produtos")
+public class ProdutoController {
+
+    private final ProdutoRepository repository;
+
+    public ProdutoController(ProdutoRepository repository) {
+        this.repository = repository;
+    }
+
+    @GetMapping
+    @HasPermission(action = "VIEW", description = "Consultar produtos")
+    public Page<Produto> buscar(@RequestParam(required = false) String filter, Pageable pageable) {
+        Specification<Produto> spec = filter == null
+            ? Specification.unrestricted()
+            : ArchbaseRSQLJPASupport.toSpecification(filter);
+        return repository.findAll(spec, pageable);
+    }
+}
+```
+
+- `@HasPermission` só vale em **método** e exige `description`; `@ArchbaseResource` na classe evita repetir o
+  recurso.
+- Rotas públicas vão em `archbase.security.whitelist`. `@PermitAll`, `@RolesAllowed` e `@Secured` **não têm efeito**:
+  só a segurança de método `prePost` está ligada.
+
+### CQRS
+
+O starter **não** registra `CommandBus`, `QueryBus` nem `EventBus`. Com `archbase-event-driven` declarado:
+
+```java
+@Configuration
+@Import(MessageBusSpringConfiguration.class)
+@HandlerScan(basePackages = "com.minhaempresa.handlers")
+public class BarramentoConfig {
+}
+```
+
+Detalhes em [CommandBus](/docs/api/command-bus) e [EventBus](/docs/api/event-bus).
+
+## Starters alternativos
+
+| Starter | Quando usar |
+|---------|-------------|
+| `archbase-starter-core` | Persistência, RSQL e validação sem a segurança do Archbase |
+| `archbase-starter-security` | Raramente sozinho: traz o multitenancy, mas não o core; a aplicação declara os próprios repositórios com `@EnableJpaRepositories` |
+| `archbase-starter-messaging` | Workers e serviços de mensageria, sem JPA de aplicação nem Spring Security |
+
+## Testando a instalação
 
 ```java
 @SpringBootTest
@@ -218,40 +197,37 @@ class ArchbaseStarterTest {
     private ApplicationContext context;
 
     @Test
-    void contextLoads() {
-        assertNotNull(context);
-        assertTrue(context.containsBean("commandBus"));
-        assertTrue(context.containsBean("eventBus"));
-        assertTrue(context.containsBean("queryBus"));
+    void registraOsComponentesDoStarter() {
+        assertFalse(context.getBeansOfType(ArchbaseRSQLJPASupport.class).isEmpty());
+        assertFalse(context.getBeansOfType(ArchbaseJwtService.class).isEmpty());
     }
 }
 ```
 
-## Solução de Problemas
+`ArchbaseJwtService` fica em `br.com.archbase.security.service`. O teste precisa de banco e das propriedades
+obrigatórias.
 
-### Beans não criados
+## Solução de problemas
 
-Verifique se as propriedades `enabled` estão corretas:
+### A aplicação não sobe: placeholder não resolvido
 
-```yaml
-archbase:
-  multitenancy:
-    enabled: true  # Deve estar true para ativar
-```
+Falta uma das propriedades obrigatórias (`archbase.security.jwt.*`, `archbase.security.whitelist`,
+`archbase.security.cors.*`).
 
-### Erro de autenticação
+### Repositório da aplicação não é encontrado
 
-Certifique-se de configurar o secret do JWT:
+Os pacotes não estão em `archbase.app.jpa.repositories` (nem em `@EnableJpaRepositories`).
 
-```yaml
-archbase:
-  security:
-    jwt:
-      secret: deve-ter-no-minimo-32-caracteres
-```
+### Nenhuma permissão aparece no cadastro
 
-## Próximos Passos
+`archbase.security.scan-packages` não aponta para os pacotes com `@HasPermission`.
 
-- [archbase-security](/docs/modulos/security) - Configuração de segurança detalhada
-- [archbase-multitenancy](/docs/modulos/multitenancy) - Configuração multi-tenant
+### Todas as rotas exigem login, inclusive as que deveriam ser públicas
+
+Inclua-as em `archbase.security.whitelist`. As anotações `@PermitAll`, `@RolesAllowed` e `@Secured` são ignoradas.
+
+## Próximos passos
+
+- [archbase-security](/docs/modulos/security) - Segurança em detalhe
+- [archbase-multitenancy](/docs/modulos/multitenancy) - Tenant e empresa
 - [Quick Start](/docs/getting-started/quick-start) - Primeiro projeto completo

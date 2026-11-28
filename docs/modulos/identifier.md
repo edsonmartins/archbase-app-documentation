@@ -1,130 +1,142 @@
 ---
-title: archbase-identifier
+title: Identificadores tipados
 sidebar_position: 13
 ---
 
-# archbase-identifier
+# Identificadores tipados
 
-Módulo para **identificação de entidades** com anotação e serialização otimizada.
+:::info Não existe módulo `archbase-identifier`
+Não há artefato `archbase-identifier`, anotação `@ArchbaseIdentifier` nem propriedade `archbase.identifier.*`. O
+suporte a identificadores está no `archbase-domain-driven-design-spec` (contrato, conversores JPA e Spring) e no
+`archbase-domain-driven-design` (módulo Jackson), que chegam pelo `archbase-starter-core`.
+:::
 
-## Instalação
+Um identificador tipado troca `String` ou `UUID` soltos por um tipo do domínio (`PedidoId`, `ClienteId`), para que o
+compilador não deixe passar um id de cliente onde se espera um de pedido.
 
-```xml
-<dependency>
-    <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-identifier</artifactId>
-    <version>${archbase.version}</version>
-</dependency>
+## O contrato
+
+`br.com.archbase.ddd.domain.contracts.Identifier` é uma interface marcadora (`Serializable`), sem métodos. Não é
+genérica (`Identifier<UUID>` não compila).
+
+O suporte do framework vale para **`record` de um único componente que implementa `Identifier`** (desde a 3.4.6):
+
+```java
+import br.com.archbase.ddd.domain.contracts.Identifier;
+
+import java.util.UUID;
+
+public record PedidoId(UUID value) implements Identifier {
+
+    public static PedidoId novo() {
+        return new PedidoId(UUID.randomUUID());
+    }
+}
+
+public record Cnpj(String value) implements Identifier { }
 ```
 
-## Configuração
+`ArchbaseIdentifier` (`br.com.archbase.ddd.domain.base`) é outro identificador, uma classe com um `String` (UUID por
+padrão), usado por `DomainEntityBase`/`DomainAggregatorBase`. Ele **não** é afetado pelos conversores abaixo.
 
-```yaml
-archbase:
-  identifier:
-    enabled: false  # Desabilitado por padrão
+`Identifiers` (`br.com.archbase.ddd.domain.identifiers`) tem os utilitários: `isSingleValue(tipo)`,
+`valueType(tipo)`, `valueOf(id)` e `of(tipo, valor)`.
+
+## Onde o identificador é usado
+
+| Lugar | Como |
+|---|---|
+| Agregado de domínio | `class Pedido implements AggregateRoot<Pedido, PedidoId>` |
+| Referência a outro agregado | `Association<Cliente, ClienteId>` |
+| Repositório de agregado | `ArchbaseJpaRepository<Pedido, PedidoId, Long>` (exige `ID extends Identifier`) |
+| Coluna JPA | `AbstractIdentifierAttributeConverter` (abaixo) |
+| `@PathVariable` / `@RequestParam` | `IdentifierConverters` (abaixo) |
+| JSON | `ArchbaseIdentifierJacksonModule` (abaixo) |
+
+As bases JPA `PersistenceEntityBase`/`TenantPersistenceEntityBase` têm id `String` fixo; o identificador tipado entra
+em atributos de referência ou em entidades que você mapeia sem essas bases.
+
+`DomainEntityBase` e `DomainAggregatorBase` exigem `T extends AggregateRoot<T, Identifier>`: o id do agregado tem de
+ser exatamente `Identifier`, não um identificador tipado.
+
+## Coluna JPA
+
+O JPA exige uma classe de conversor concreta por tipo. Estenda a base:
+
+```java
+import br.com.archbase.ddd.domain.identifiers.AbstractIdentifierAttributeConverter;
+import jakarta.persistence.Converter;
+
+import java.util.UUID;
+
+@Converter(autoApply = true)
+public class PedidoIdConverter extends AbstractIdentifierAttributeConverter<PedidoId, UUID> { }
 ```
 
-## @ArchbaseIdentifier
-
-Anotação para marcar campos que representam identificadores de entidades:
+Com `autoApply = true`, todo atributo `PedidoId` vira uma coluna do tipo do valor (`UUID`). O conversor precisa
+estar no pacote do *entity scan*. O construtor da base recusa (`IllegalStateException`) um tipo que não seja `record`
+de um componente que implementa `Identifier`.
 
 ```java
 @Entity
-@DomainEntity
-public class Cliente extends PersistenceEntityBase<Cliente, UUID> {
+@Table(name = "ENTREGA")
+public class Entrega extends TenantPersistenceEntityBase {
 
-    @ArchbaseIdentifier
-    private UUID id;
-
-    private String nome;
+    @Column(name = "PEDIDO_ID")
+    private PedidoId pedidoId;   // gravado como UUID pelo PedidoIdConverter
 }
 ```
 
-## Interface Identifier
+## Parâmetros HTTP
 
-Interface marcadora para identificadores customizados:
+`IdentifierConverters.register(registry)` registra conversores Spring nos dois sentidos (`String → PedidoId` e
+`PedidoId → String`), usando o `ConversionService` para chegar ao tipo do valor. **Nada no framework o chama**:
 
 ```java
-public class ClienteId implements Identifier<UUID> {
+import br.com.archbase.ddd.domain.identifiers.IdentifierConverters;
+import org.springframework.format.FormatterRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-    private final UUID value;
-
-    public ClienteId(UUID value) {
-        this.value = Objects.requireNonNull(value);
-    }
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
 
     @Override
-    public UUID getValue() {
-        return value;
+    public void addFormatters(FormatterRegistry registry) {
+        IdentifierConverters.register(registry);
     }
 }
+
+@GetMapping("/pedidos/{id}")
+public PedidoDto buscar(@PathVariable PedidoId id) { ... }
 ```
 
-## Serialização Jackson
+## JSON
 
-Com o módulo habilitado, identificadores são serializados como o valor direto:
+Sem nada, o Jackson serializa o record como objeto: `{"id": {"value": "3f1c…"}}`. O
+`br.com.archbase.ddd.infraestructure.jackson.ArchbaseIdentifierJacksonModule` (Jackson 3) escreve e lê o valor direto:
+`{"id": "3f1c…"}`.
 
-```java
-// Sem módulo: {"id": {"value": "123e4567-e89b-12d3-a456-426614174000"}}
-// Com módulo:  {"id": "123e4567-e89b-12d3-a456-426614174000"}
-```
-
-## Uso Manual
-
-Para registrar manualmente o módulo Jackson:
+Não é registrado automaticamente, porque muda o JSON. Exponha-o como bean; o Spring Boot 4 o adiciona ao
+`JsonMapper`:
 
 ```java
+import br.com.archbase.ddd.infraestructure.jackson.ArchbaseIdentifierJacksonModule;
+import tools.jackson.databind.JacksonModule;
+
 @Configuration
 public class JacksonConfig {
 
     @Bean
-    public ObjectMapper objectMapper() {
-        ObjectMapper mapper = new ObjectMapper();
-        mapper.registerModule(new IdentifierModule());
-        return mapper;
+    JacksonModule archbaseIdentifierModule() {
+        return new ArchbaseIdentifierJacksonModule();
     }
 }
 ```
 
-## Exemplos
+Não cobre identificadores usados como **chave** de `Map`. É um módulo Jackson 3 (`tools.jackson`): não funciona num
+`ObjectMapper` do Jackson 2 (`com.fasterxml.jackson.databind`). Veja [Jackson](/docs/modulos/jackson).
 
-### Identificador UUID
+## Próximos passos
 
-```java
-public class PedidoId implements Identifier<UUID> {
-
-    private final UUID value;
-
-    public PedidoId() {
-        this(UUID.randomUUID());
-    }
-
-    public UUID getValue() {
-        return value;
-    }
-}
-```
-
-### Identificador String
-
-```java
-public class Cnpj implements Identifier<String> {
-
-    private final String value;
-
-    public Cnpj(String value) {
-        this.value = Objects.requireNonNull(value);
-    }
-
-    @Override
-    public String getValue() {
-        return value;
-    }
-}
-```
-
-## Próximos Passos
-
-- [archbase-jackson](/docs/modulos/jackson) - Serialização de Value Objects
-- [archbase-domain-driven-design](/docs/modulos/domain-driven-design) - Entidades e Agregados
+- [archbase-domain-driven-design](/docs/modulos/domain-driven-design)
+- [Jackson](/docs/modulos/jackson)

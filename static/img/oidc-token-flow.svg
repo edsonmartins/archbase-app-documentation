@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 960 968" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title>Token de IdP externo até o usuário local (archbase-security-oidc)</title>
+  <defs>
+    <marker id="seta" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="968" rx="16" fill="#ffffff"/>
+  <text x="480" y="40" font-size="18" font-weight="700" fill="#1a1a1a" text-anchor="middle">Token de IdP externo até o usuário local (archbase-security-oidc)</text>
+  <text x="480" y="62" font-size="12" fill="#555" text-anchor="middle">OidcBearerAuthenticator entra pelo SPI ExternalBearerAuthenticator (@Order 200). O token prova quem é a pessoa; o que ela pode fazer continua</text>
+  <text x="480" y="78" font-size="12" fill="#555" text-anchor="middle">nos cinco portões, lendo só o banco.</text>
+  <text x="74" y="118" font-size="11" font-weight="700" fill="#555">Etapa</text>
+  <text x="310" y="118" font-size="11" font-weight="700" fill="#555">O que confere</text>
+  <text x="676" y="118" font-size="11" font-weight="700" fill="#555">Recusa / desfecho</text>
+  <circle cx="44" cy="152" r="12" fill="#0EA5E9"/>
+  <text x="44" y="156" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+  <rect x="74" y="132" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="152" font-size="12" font-weight="600" fill="#1a1a1a">supports()</text>
+  <text x="310" y="150" font-size="12" fill="#333">O iss lido sem verificar é de um provedor configurado</text>
+  <text x="310" y="166" font-size="12" fill="#333">(issuer exato ou issuer-pattern com {tid}). Outro iss</text>
+  <text x="310" y="182" font-size="12" fill="#333">segue para o login próprio.</text>
+  <rect x="676" y="132" width="260" height="40" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="686" y="149" font-size="11" fill="#555">token do Control Plane (EdDSA) já foi</text>
+  <text x="686" y="163" font-size="11" fill="#555">tomado na ordem 100</text>
+  <line x1="32" y1="204" x2="928" y2="204" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <rect x="320" y="193" width="320" height="22" rx="11" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="480" y="208" font-size="11" font-weight="700" fill="#555" text-anchor="middle">check() — sem acesso ao banco da aplicação</text>
+  <circle cx="44" cy="250" r="12" fill="#0EA5E9"/>
+  <text x="44" y="254" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+  <rect x="74" y="230" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="250" font-size="12" font-weight="600" fill="#1a1a1a">Decoder do provedor</text>
+  <text x="310" y="248" font-size="12" fill="#333">Assinatura pelo JWKS, algoritmo (RS*, PS*, ES*), iss, aud</text>
+  <text x="310" y="264" font-size="12" fill="#333">com um dos audiences, exp/nbf com clock-skew,</text>
+  <text x="310" y="280" font-size="12" fill="#333">required-claims.</text>
+  <rect x="676" y="230" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="247" font-size="11" font-weight="600" fill="#dc2626">401 INVALID_TOKEN</text>
+  <rect x="676" y="262" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="279" font-size="11" font-weight="600" fill="#dc2626">401 TOKEN_EXPIRED</text>
+  <line x1="44" y1="262" x2="44" y2="308" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="322" r="12" fill="#0EA5E9"/>
+  <text x="44" y="326" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+  <rect x="74" y="302" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="322" font-size="12" font-weight="600" fill="#1a1a1a">Revogações</text>
+  <text x="310" y="320" font-size="12" fill="#333">Hash em SEGURANCA_TOKEN_EXTERNO_REVOGADO</text>
+  <text x="310" y="336" font-size="12" fill="#333">(logout nesta aplicação) e, com back-channel ligado, corte</text>
+  <text x="310" y="352" font-size="12" fill="#333">por sub/sid em SEGURANCA_LOGOUT_EXTERNO.</text>
+  <rect x="676" y="302" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="319" font-size="11" font-weight="600" fill="#dc2626">401 TOKEN_REVOKED</text>
+  <line x1="44" y1="334" x2="44" y2="374" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="388" r="12" fill="#0EA5E9"/>
+  <text x="44" y="392" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+  <rect x="74" y="368" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="388" font-size="12" font-weight="600" fill="#1a1a1a">Introspecção (RFC 7662)</text>
+  <text x="310" y="386" font-size="12" fill="#333">Só com introspection.enabled, depois da assinatura.</text>
+  <text x="310" y="402" font-size="12" fill="#333">Resposta em cache por cache-ttl.</text>
+  <rect x="676" y="368" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="385" font-size="11" font-weight="600" fill="#dc2626">inativo: 401 TOKEN_REVOKED</text>
+  <rect x="676" y="400" width="260" height="40" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="417" font-size="11" font-weight="600" fill="#dc2626">IdP fora e on-error=deny: 503</text>
+  <text x="686" y="431" font-size="11" font-weight="600" fill="#dc2626">IDP_UNAVAILABLE</text>
+  <line x1="44" y1="400" x2="44" y2="460" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="474" r="12" fill="#0EA5E9"/>
+  <text x="44" y="478" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+  <rect x="74" y="454" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="474" font-size="12" font-weight="600" fill="#1a1a1a">Sujeito e tenant</text>
+  <text x="310" y="472" font-size="12" fill="#333">claims.subject (sub, oid, uid…). Tenant de exatamente uma</text>
+  <text x="310" y="488" font-size="12" fill="#333">fonte: allowed-tenants, tenant.fixed, tenant.claim ou</text>
+  <text x="310" y="504" font-size="12" fill="#333">tenant.header.</text>
+  <rect x="676" y="454" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="471" font-size="11" font-weight="600" fill="#dc2626">sem sujeito: 401 INVALID_TOKEN</text>
+  <rect x="676" y="486" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="503" font-size="11" font-weight="600" fill="#dc2626">sem tenant: 403 TENANT_REQUIRED</text>
+  <line x1="32" y1="532" x2="928" y2="532" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <rect x="359" y="521" width="242" height="22" rx="11" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="480" y="536" font-size="11" font-weight="700" fill="#555" text-anchor="middle">ArchbaseJwtAuthenticationFilter</text>
+  <circle cx="44" cy="578" r="12" fill="#0EA5E9"/>
+  <text x="44" y="582" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+  <rect x="74" y="558" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="578" font-size="12" font-weight="600" fill="#1a1a1a">Tenant da requisição</text>
+  <text x="310" y="576" font-size="12" fill="#333">O tenant do token vence o X-TENANT-ID; com</text>
+  <text x="310" y="592" font-size="12" fill="#333">tenant.header, o cabeçalho é a fonte. Define o</text>
+  <text x="310" y="608" font-size="12" fill="#333">ArchbaseTenantContext antes de qualquer consulta.</text>
+  <rect x="676" y="558" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="575" font-size="11" font-weight="600" fill="#dc2626">403 TENANT_MISMATCH</text>
+  <line x1="32" y1="630" x2="928" y2="630" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <rect x="345" y="619" width="270" height="22" rx="11" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="480" y="634" font-size="11" font-weight="700" fill="#555" text-anchor="middle">authenticate() — já no tenant certo</text>
+  <circle cx="44" cy="676" r="12" fill="#0EA5E9"/>
+  <text x="44" y="680" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+  <rect x="74" y="656" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="676" font-size="12" font-weight="600" fill="#1a1a1a">OidcIdentityLinker</text>
+  <text x="310" y="674" font-size="12" fill="#333">1. vínculo provedor + tenant + sub em</text>
+  <text x="310" y="690" font-size="12" fill="#333">SEGURANCA_IDENTIDADE_EXTERNA; 2. e-mail,</text>
+  <text x="310" y="706" font-size="12" fill="#333">conforme users.link-by-email (grava o vínculo); 3.</text>
+  <text x="310" y="722" font-size="12" fill="#333">users.provisioning=jit cria o usuário sem grupo, perfil nem</text>
+  <text x="310" y="738" font-size="12" fill="#333">senha.</text>
+  <rect x="676" y="656" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="673" font-size="11" font-weight="600" fill="#dc2626">403 USER_NOT_LINKED</text>
+  <line x1="44" y1="688" x2="44" y2="760" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="774" r="12" fill="#0EA5E9"/>
+  <text x="44" y="778" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+  <rect x="74" y="754" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="774" font-size="12" font-weight="600" fill="#1a1a1a">OidcRoleSynchronizer</text>
+  <text x="310" y="772" font-size="12" fill="#333">Com role-mapping.sync = add | mirror, só papéis listados</text>
+  <text x="310" y="788" font-size="12" fill="#333">em role-mapping.map viram participação em grupo local</text>
+  <text x="310" y="804" font-size="12" fill="#333">existente. Nunca permissão direta nem administrador.</text>
+  <rect x="676" y="754" width="260" height="26" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="686" y="771" font-size="11" fill="#555">off por padrão</text>
+  <line x1="44" y1="786" x2="44" y2="826" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="840" r="12" fill="#0EA5E9"/>
+  <text x="44" y="844" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+  <rect x="74" y="820" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="840" font-size="12" font-weight="600" fill="#1a1a1a">Conta local</text>
+  <text x="310" y="838" font-size="12" fill="#333">Usuário desativado ou bloqueado (inclusive o JIT pendente)</text>
+  <text x="310" y="854" font-size="12" fill="#333">é recusado mesmo com token válido.</text>
+  <rect x="676" y="820" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="837" font-size="11" font-weight="600" fill="#dc2626">403 USER_DISABLED</text>
+  <line x1="44" y1="852" x2="44" y2="880" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="894" r="12" fill="#0EA5E9"/>
+  <text x="44" y="898" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
+  <rect x="74" y="874" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="894" font-size="12" font-weight="600" fill="#1a1a1a">OidcAuthentication</text>
+  <text x="310" y="892" font-size="12" fill="#333">Principal = UserEntity local. @HasPermission e as trancas</text>
+  <text x="310" y="908" font-size="12" fill="#333">decidem pelo catálogo, como no login próprio.</text>
+  <rect x="676" y="874" width="260" height="26" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="686" y="891" font-size="11" font-weight="600" fill="#92400e">segue para os cinco portões</text>
+  <rect x="32" y="924" width="14" height="14" rx="3" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <text x="52" y="935" font-size="11" fill="#555">etapa</text>
+  <rect x="108.0" y="924" width="14" height="14" rx="3" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="128" y="935" font-size="11" fill="#555">recusa</text>
+  <rect x="190.4" y="924" width="14" height="14" rx="3" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="210" y="935" font-size="11" fill="#555">aceito</text>
+  <rect x="272.8" y="924" width="14" height="14" rx="3" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="293" y="935" font-size="11" fill="#555">observação</text>
+</svg>

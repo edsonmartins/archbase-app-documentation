@@ -5,103 +5,98 @@ sidebar_position: 11
 
 # archbase-mapper
 
-Módulo para **mapeamento objeto-objeto** entre entidades e DTOs.
+Contrato `ArchbaseMapper<S, T>` para conversão entre entidade (origem) e DTO (destino), com métodos `default` para
+listas, conjuntos, coleções e páginas do Spring Data. **Não faz o mapeamento em si**: a aplicação implementa `toDto` e
+`toEntity`, à mão ou com MapStruct.
 
 ## Instalação
+
+Nenhum starter do Archbase traz este módulo; declare-o:
 
 ```xml
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-mapper</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
+| Dependência | Escopo | Observação |
+|---|---|---|
+| `spring-boot-starter`, `spring-data-commons` | compile | `Page`, `PageImpl`, `Pageable` |
+| `mapstruct` 1.5.5.Final | `optional` | Não chega à aplicação: declare `mapstruct` e o `mapstruct-processor` no seu pom |
+| `modelmapper` | `optional` | Nenhuma classe do módulo o usa |
+
 ## Configuração
 
-```yaml
-archbase:
-  mapper:
-    enabled: true
-    strict-mapping: true  # Lança exceção se campo não mapeado
-```
+Não há propriedades: `archbase.mapper.enabled` e `archbase.mapper.strict-mapping` não existem.
 
-## ArchbaseMapper
+`ArchbaseMapperAutoConfiguration` está registrada no `AutoConfiguration.imports`, sem condição, e registra só um bean
+`MapperConfiguration` vazio (`@ConditionalOnMissingBean`). Não procura mappers, não integra ModelMapper e não existe
+`ModelMapperArchbaseMapper`. Os mappers da aplicação entram no contexto pelos meios normais (`@Component`, ou
+`@Mapper(componentModel = "spring")` do MapStruct).
 
-Interface base para mappers customizados:
+## A interface
+
+`br.com.archbase.mapper.ArchbaseMapper<S, T>`: `S` é a origem (entidade), `T` o destino (DTO).
+
+| Método | |
+|---|---|
+| `T toDto(S source)` | abstrato |
+| `S toEntity(T dto)` | abstrato |
+| `toDtoList(List<S>)`, `toEntityList(List<T>)` | `List` |
+| `toDtoSet(Set<S>)`, `toEntitySet(Set<T>)` | `Set` |
+| `toDtoCollection(Collection<S>)`, `toEntityCollection(Collection<T>)` | `List` |
+| `toDtoPage(Page<S>)` | `PageImpl` com o mesmo `Pageable` e total da página de origem |
+| `toEntityPage(Page<T>, Pageable)` | `PageImpl` com o `Pageable` informado |
+| `updateFromDto(T dto, S entity)` | `null` se `dto` é `null`; senão `toEntity(dto)` — veja limitações |
+| `createDto()`, `createEntity()` | Instância nova pelo construtor sem argumentos, via `getTargetClass()` / `getSourceClass()` |
+
+`br.com.archbase.mapper.exception.MappingException` é uma `RuntimeException` para a aplicação sinalizar erro de
+mapeamento; o módulo não a lança.
+
+## Implementação manual
 
 ```java
 import br.com.archbase.mapper.ArchbaseMapper;
+import org.springframework.stereotype.Component;
 
-@Mapper
-public interface PedidoMapper extends ArchbaseMapper<Pedido, PedidoDTO> {
-
-    @Override
-    Pedido toEntity(PedidoDTO dto);
+@Component
+public class ClienteMapper implements ArchbaseMapper<Cliente, ClienteDto> {
 
     @Override
-    PedidoDTO toDto(Pedido entity);
-
-    @Mapping(target = "itens", ignore = true)
-    Pedido toEntitySemItens(PedidoDTO dto);
-
-    default List<ItemPedidoDTO> toItemList(List<ItemPedido> itens) {
-        return itens.stream()
-            .map(this::toItemDto)
-            .collect(Collectors.toList());
+    public ClienteDto toDto(Cliente source) {
+        return new ClienteDto(source.getId(), source.getNome(), source.getEmail());
     }
 
-    @Mapping(target = "produto", source = "produtoId")
-    ItemPedidoDTO toItemDto(ItemPedido item);
+    @Override
+    public Cliente toEntity(ClienteDto dto) {
+        return new Cliente(dto.nome(), dto.email());
+    }
 }
 ```
-
-## Usando o Mapper
 
 ```java
 @Service
-public class PedidoService {
+public class ClienteService {
 
-    private final PedidoRepository repository;
-    private final PedidoMapper mapper;
+    private final ClienteRepository repository;
+    private final ClienteMapper mapper;
 
-    public PedidoDTO criar(CriarPedidoRequest request) {
-        Pedido pedido = mapper.toEntity(request.toDto());
-        pedido.validar();
-        Pedido salvo = repository.save(pedido);
-        return mapper.toDto(salvo);
+    public ClienteService(ClienteRepository repository, ClienteMapper mapper) {
+        this.repository = repository;
+        this.mapper = mapper;
     }
 
-    public Page<PedidoDTO> listar(Pageable pageable) {
-        return repository.findAll(pageable)
-            .map(mapper::toDto);
+    public Page<ClienteDto> listar(Pageable pageable) {
+        return mapper.toDtoPage(repository.findAll(pageable));
     }
 }
 ```
 
-## Mapeamento com ModelMapper
+## Com MapStruct
 
-Se o ModelMapper estiver no classpath, ele será usado automaticamente:
-
-```java
-@Configuration
-public class MapperConfig {
-
-    @Bean
-    public ArchbaseMapper<Object, Object> modelMapper() {
-        ModelMapper modelMapper = new ModelMapper();
-        modelMapper.getConfiguration()
-            .setFieldMatchingEnabled(true)
-            .setFieldAccessLevel(PRIVATE);
-
-        return new ModelMapperArchbaseMapper(modelMapper);
-    }
-}
-```
-
-## Mapeamento com MapStruct
-
-Adicione a dependência:
+Declare as dependências (o módulo não as repassa):
 
 ```xml
 <dependency>
@@ -111,159 +106,64 @@ Adicione a dependência:
 </dependency>
 ```
 
-Crie o mapper:
+e o `mapstruct-processor` nos `annotationProcessorPaths` do `maven-compiler-plugin` (junto com o Lombok, se usar).
 
 ```java
+import br.com.archbase.mapper.ArchbaseMapper;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+
 @Mapper(componentModel = "spring")
-public interface ClienteMapper extends ArchbaseMapper<Cliente, ClienteDTO> {
-    // Implementação gerada automaticamente
+public interface ProdutoMapper extends ArchbaseMapper<Produto, ProdutoDto> {
+
+    @Override
+    @Mapping(target = "categoria", source = "categoria.nome")
+    ProdutoDto toDto(Produto source);
+
+    @Override
+    @Mapping(target = "categoria", ignore = true)
+    Produto toEntity(ProdutoDto dto);
+
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "categoria", ignore = true)
+    void atualizar(ProdutoDto dto, @MappingTarget Produto entity);
 }
 ```
 
-## Mapeamento Condicional
+O MapStruct gera `toDto` e `toEntity`; os métodos `default` (listas, páginas) são herdados.
+
+## Limitações
+
+- **`updateFromDto` ignora a entidade recebida** e devolve `toEntity(dto)`, um objeto novo. Para atualizar uma entidade
+  gerenciada, use um método com `@MappingTarget` (como `atualizar` acima) ou sobrescreva `updateFromDto`.
+- `getTargetClass()` / `getSourceClass()` resolvem `S` e `T` na hierarquia inteira, inclusive na implementação gerada
+  pelo MapStruct; `createDto()`/`createEntity()` exigem construtor sem argumentos.
+- Os métodos de coleção não tratam `null`: lista nula lança `NullPointerException`.
+
+## Testes
 
 ```java
-@Mapper
-public interface ProdutoMapper extends ArchbaseMapper<Produto, ProdutoDTO> {
-
-    @Mapping(target = "precoComDesconto",
-             expression = "java(entity.getPreco() * (1 - entity.getDesconto()))")
-    ProdutoDTO toDto(Produto entity);
-
-    @Mapping(target = "estoque",
-             condition = "java(entity.isExibirEstoque())")
-    ProdutoDTO toDtoComEstoque(Produto entity);
-}
-```
-
-## Collections
-
-```java
-@Mapper
-public interface ClienteMapper extends ArchbaseMapper<Cliente, ClienteDTO> {
-
-    default List<ClienteDTO> toDtoList(List<Cliente> entidades) {
-        return entidades.stream()
-            .map(this::toDto)
-            .collect(Collectors.toList());
-    }
-
-    default Set<ClienteDTO> toDtoSet(Set<Cliente> entidades) {
-        return entidades.stream()
-            .map(this::toDto)
-            .collect(Collectors.toSet());
-    }
-}
-```
-
-## Testes de Mapper
-
-```java
-@SpringBootTest
 class ClienteMapperTest {
 
-    @Autowired
-    private ClienteMapper mapper;
+    private final ClienteMapper mapper = new ClienteMapper();
 
     @Test
-    void deveMapearParaDto() {
+    void mapeiaParaDto() {
         Cliente cliente = new Cliente("João Silva", "joao@email.com");
 
-        ClienteDTO dto = mapper.toDto(cliente);
+        ClienteDto dto = mapper.toDto(cliente);
 
-        assertThat(dto.getNome()).isEqualTo("João Silva");
-        assertThat(dto.getEmail()).isEqualTo("joao@email.com");
-    }
-
-    @Test
-    void deveMapearParaEntidade() {
-        ClienteDTO dto = new ClienteDTO("João Silva", "joao@email.com");
-
-        Cliente cliente = mapper.toEntity(dto);
-
-        assertThat(cliente.getNome()).isEqualTo("João Silva");
-        assertThat(cliente.getEmail()).isEqualTo("joao@email.com");
+        assertThat(dto.nome()).isEqualTo("João Silva");
+        assertThat(dto.email()).isEqualTo("joao@email.com");
     }
 }
 ```
 
----
+Para um mapper gerado pelo MapStruct, use `Mappers.getMapper(ProdutoMapper.class)` (sem Spring) ou injete-o num
+`@SpringBootTest`.
 
-## Exceção MappingException
+## Próximos passos
 
-Exceção lançada quando ocorre erro no mapeamento:
-
-```java
-try {
-    ClienteDTO dto = mapper.toDto(cliente);
-} catch (MappingException e) {
-    // Trata erro de mapeamento
-    logger.error("Erro ao mapear cliente: {}", e.getMessage());
-    throw new BusinessException("Erro ao processar dados do cliente");
-}
-```
-
-**Causas comuns:**
-
-- Tipos incompatíveis entre origem e destino
-- Campos não mapeados com `strict-mapping: true`
-- Erro de conversão de tipos complexos
-- Null pointer em cadeias de mapeamento
-
----
-
-## Auto-configuração
-
-O módulo `archbase-mapper` oferece auto-configuração via Spring Boot:
-
-### ArchbaseMapperAutoConfiguration
-
-Configuração automática é ativada quando o módulo está no classpath:
-
-```yaml
-archbase:
-  mapper:
-    enabled: true
-    strict-mapping: true  # Lança exceção se campo não mapeado
-```
-
-### Configuração Programática
-
-```java
-@Configuration
-public class MapperConfiguration {
-
-    @Bean
-    public ArchbaseMapper<Object, Object> modelMapper() {
-        ModelMapper modelMapper = new ModelMapper();
-
-        // Configurações de mapeamento
-        modelMapper.getConfiguration()
-            .setFieldMatchingEnabled(true)
-            .setFieldAccessLevel(PRIVATE)
-            .setSkipNullEnabled(true)
-            .setDeepCopyEnabled(false);
-
-        return new ModelMapperArchbaseMapper(modelMapper);
-    }
-}
-```
-
-### Integração com MapStruct
-
-```java
-@Mapper(
-    componentModel = "spring",
-    uses = { /* outros mappers */ }
-)
-public interface ClienteMapper extends ArchbaseMapper<Cliente, ClienteDTO> {
-    // Implementação gerada automaticamente em tempo de compilação
-}
-```
-
----
-
-## Próximos Passos
-
-- [ModelMapper Docs](http://modelmapper.org/) - Documentação ModelMapper
-- [MapStruct Docs](https://mapstruct.org/) - Documentação MapStruct
+- [MapStruct](https://mapstruct.org/)
+- [Criando Repositories](/docs/guias/creating-repositories)

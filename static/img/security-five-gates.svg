@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 960 906" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title>Core de autorização: os cinco portões</title>
+  <defs>
+    <marker id="seta" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="906" rx="16" fill="#ffffff"/>
+  <text x="480" y="40" font-size="18" font-weight="700" fill="#1a1a1a" text-anchor="middle">Core de autorização: os cinco portões</text>
+  <text x="480" y="62" font-size="12" fill="#555" text-anchor="middle">Toda anotação monta um AccessRequirement e delega a um único ArchbaseAccessEvaluator. Os portões 1 a 4 só negam; só o 5 (GRANT) concede.</text>
+  <rect x="40" y="102" width="160" height="124" rx="10" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="2"/>
+  <text x="120" y="126" font-size="13" font-weight="700" fill="#1a1a1a" text-anchor="middle">1 · IDENTITY</text>
+  <text x="120" y="150" font-size="11" fill="#333" text-anchor="middle">principal é UserEntity?</text>
+  <text x="120" y="166" font-size="11" fill="#333" text-anchor="middle">(sujeito resolvível)</text>
+  <rect x="76" y="196" width="88" height="20" rx="10" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="120" y="210" font-size="11" font-weight="700" fill="#dc2626" text-anchor="middle">só nega</text>
+  <line x1="202" y1="164" x2="218" y2="164" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <rect x="220" y="102" width="160" height="124" rx="10" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="2"/>
+  <text x="300" y="126" font-size="13" font-weight="700" fill="#1a1a1a" text-anchor="middle">2 · SCOPE</text>
+  <text x="300" y="150" font-size="11" fill="#333" text-anchor="middle">concessão alcança</text>
+  <text x="300" y="166" font-size="11" fill="#333" text-anchor="middle">company · project?</text>
+  <rect x="256" y="196" width="88" height="20" rx="10" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="300" y="210" font-size="11" font-weight="700" fill="#dc2626" text-anchor="middle">só nega</text>
+  <line x1="382" y1="164" x2="398" y2="164" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <rect x="400" y="102" width="160" height="124" rx="10" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="2"/>
+  <text x="480" y="126" font-size="13" font-weight="700" fill="#1a1a1a" text-anchor="middle">3 · RESTRICTION</text>
+  <text x="480" y="150" font-size="11" fill="#333" text-anchor="middle">@RequireProfile</text>
+  <text x="480" y="166" font-size="11" fill="#333" text-anchor="middle">@RequireRole</text>
+  <text x="480" y="182" font-size="11" fill="#333" text-anchor="middle">@RequirePersona</text>
+  <rect x="436" y="196" width="88" height="20" rx="10" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="480" y="210" font-size="11" font-weight="700" fill="#dc2626" text-anchor="middle">só nega</text>
+  <line x1="562" y1="164" x2="578" y2="164" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <rect x="580" y="102" width="160" height="124" rx="10" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="2"/>
+  <text x="660" y="126" font-size="13" font-weight="700" fill="#1a1a1a" text-anchor="middle">4 · LEVEL</text>
+  <text x="660" y="150" font-size="11" fill="#333" text-anchor="middle">nível ≥ minimumLevel</text>
+  <text x="660" y="166" font-size="11" fill="#333" text-anchor="middle">access-level.enabled</text>
+  <rect x="616" y="196" width="88" height="20" rx="10" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="660" y="210" font-size="11" font-weight="700" fill="#dc2626" text-anchor="middle">só nega</text>
+  <line x1="742" y1="164" x2="758" y2="164" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <rect x="760" y="102" width="160" height="124" rx="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+  <text x="840" y="126" font-size="13" font-weight="700" fill="#1a1a1a" text-anchor="middle">5 · GRANT</text>
+  <text x="840" y="150" font-size="11" fill="#333" text-anchor="middle">perfil + grupos + direto</text>
+  <text x="840" y="166" font-size="11" fill="#333" text-anchor="middle">DENY vence sempre</text>
+  <rect x="796" y="196" width="88" height="20" rx="10" fill="#f59e0b" stroke="#f59e0b"/>
+  <text x="840" y="210" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">concede</text>
+  <text x="32" y="252" font-size="11" fill="#555">A numeração dá nome aos portões; não é a ordem em que o código os executa. A ordem real, em DefaultArchbaseAccessEvaluator.decide, para no primeiro passo que</text>
+  <text x="32" y="268" font-size="11" fill="#555">nega:</text>
+  <text x="74" y="284" font-size="11" font-weight="700" fill="#555">Portão</text>
+  <text x="240" y="284" font-size="11" font-weight="700" fill="#555">O que confere</text>
+  <text x="636" y="284" font-size="11" font-weight="700" fill="#555">Desfecho</text>
+  <circle cx="44" cy="318" r="12" fill="#0EA5E9"/>
+  <text x="44" y="322" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+  <rect x="74" y="298" width="150" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="318" font-size="12" font-weight="600" fill="#1a1a1a">IDENTITY</text>
+  <text x="240" y="316" font-size="12" fill="#333">Sujeito nulo ou principal que não é UserEntity</text>
+  <text x="240" y="332" font-size="12" fill="#333">(UserDetailsService próprio, @WithMockArchbaseUser).</text>
+  <rect x="636" y="298" width="300" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="646" y="315" font-size="11" font-weight="600" fill="#dc2626">PRINCIPAL_NOT_SUPPORTED</text>
+  <line x1="44" y1="330" x2="44" y2="358" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="372" r="12" fill="#0EA5E9"/>
+  <text x="44" y="376" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+  <rect x="74" y="352" width="150" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="372" font-size="12" font-weight="600" fill="#1a1a1a">RESTRICTION</text>
+  <text x="240" y="370" font-size="12" fill="#333">Cada tranca declarada (perfil, papel, persona).</text>
+  <text x="240" y="386" font-size="12" fill="#333">allowSystemAdmin=true isenta o administrador daquela tranca.</text>
+  <rect x="636" y="352" width="300" height="68" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="646" y="369" font-size="11" font-weight="600" fill="#dc2626">PROFILE_ / ROLE_ /</text>
+  <text x="646" y="383" font-size="11" font-weight="600" fill="#dc2626">PERSONA_NOT_MATCHED,</text>
+  <text x="646" y="397" font-size="11" font-weight="600" fill="#dc2626">ROLE_RESOLVER_MISSING,</text>
+  <text x="646" y="411" font-size="11" font-weight="600" fill="#dc2626">ACCOUNT_NOT_ACTIVE</text>
+  <line x1="44" y1="384" x2="44" y2="440" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="454" r="12" fill="#0EA5E9"/>
+  <text x="44" y="458" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+  <rect x="74" y="434" width="150" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="454" font-size="12" font-weight="600" fill="#1a1a1a">GRANT (admin)</text>
+  <text x="240" y="452" font-size="12" fill="#333">Administrador ativo: procura só uma permissão DENY que o</text>
+  <text x="240" y="468" font-size="12" fill="#333">alcance. Não passa por SCOPE nem LEVEL.</text>
+  <rect x="636" y="434" width="300" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="646" y="451" font-size="11" font-weight="600" fill="#dc2626">EXPLICIT_DENY</text>
+  <rect x="636" y="466" width="300" height="26" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="646" y="483" font-size="11" font-weight="600" fill="#92400e">GRANTED_ADMINISTRATOR</text>
+  <line x1="44" y1="466" x2="44" y2="512" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="526" r="12" fill="#0EA5E9"/>
+  <text x="44" y="530" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+  <rect x="74" y="506" width="150" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="526" font-size="12" font-weight="600" fill="#1a1a1a">GRANT</text>
+  <text x="240" y="524" font-size="12" fill="#333">Sem capacidade declarada (só trancas, sem @HasPermission):</text>
+  <text x="240" y="540" font-size="12" fill="#333">passar nas trancas é a decisão inteira.</text>
+  <rect x="636" y="506" width="300" height="26" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="646" y="523" font-size="11" font-weight="600" fill="#92400e">GRANTED_RESTRICTIONS_ONLY</text>
+  <line x1="44" y1="538" x2="44" y2="566" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="580" r="12" fill="#0EA5E9"/>
+  <text x="44" y="584" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+  <rect x="74" y="560" width="150" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="580" font-size="12" font-weight="600" fill="#1a1a1a">GRANT</text>
+  <text x="240" y="578" font-size="12" fill="#333">Busca as permissões da capacidade (recurso + ação) no usuário,</text>
+  <text x="240" y="594" font-size="12" fill="#333">nos grupos e no perfil.</text>
+  <rect x="636" y="560" width="300" height="40" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="646" y="577" font-size="11" font-weight="600" fill="#dc2626">NO_GRANT (catálogo vazio? confira</text>
+  <text x="646" y="591" font-size="11" font-weight="600" fill="#dc2626">scan-packages)</text>
+  <line x1="44" y1="592" x2="44" y2="620" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="634" r="12" fill="#0EA5E9"/>
+  <text x="44" y="638" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+  <rect x="74" y="614" width="150" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="634" font-size="12" font-weight="600" fill="#1a1a1a">GRANT</text>
+  <text x="240" y="632" font-size="12" fill="#333">Alguma permissão com EFFECT = DENY alcança a requisição.</text>
+  <rect x="636" y="614" width="300" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="646" y="631" font-size="11" font-weight="600" fill="#dc2626">EXPLICIT_DENY</text>
+  <line x1="44" y1="646" x2="44" y2="674" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="688" r="12" fill="#0EA5E9"/>
+  <text x="44" y="692" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+  <rect x="74" y="668" width="150" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="688" font-size="12" font-weight="600" fill="#1a1a1a">SCOPE</text>
+  <text x="240" y="686" font-size="12" fill="#333">Alguma concessão vale no COMPANY_ID / PROJECT_ID pedido</text>
+  <text x="240" y="702" font-size="12" fill="#333">(nulo é curinga).</text>
+  <rect x="636" y="668" width="300" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="646" y="685" font-size="11" font-weight="600" fill="#dc2626">OUT_OF_SCOPE</text>
+  <line x1="44" y1="700" x2="44" y2="728" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="742" r="12" fill="#0EA5E9"/>
+  <text x="44" y="746" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+  <rect x="74" y="722" width="150" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="742" font-size="12" font-weight="600" fill="#1a1a1a">LEVEL</text>
+  <text x="240" y="740" font-size="12" fill="#333">Só com archbase.security.access-level.enabled=true: nível do</text>
+  <text x="240" y="756" font-size="12" fill="#333">sujeito ≥ maior MINIMUM_LEVEL das concessões.</text>
+  <rect x="636" y="722" width="300" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="646" y="739" font-size="11" font-weight="600" fill="#dc2626">LEVEL_TOO_LOW</text>
+  <line x1="44" y1="754" x2="44" y2="782" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="796" r="12" fill="#0EA5E9"/>
+  <text x="44" y="800" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">9</text>
+  <rect x="74" y="776" width="150" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="796" font-size="12" font-weight="600" fill="#1a1a1a">GRANT</text>
+  <text x="240" y="794" font-size="12" fill="#333">Concede e registra a origem (perfil, grupo ou usuário que</text>
+  <text x="240" y="810" font-size="12" fill="#333">concedeu).</text>
+  <rect x="636" y="776" width="300" height="26" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="646" y="793" font-size="11" font-weight="600" fill="#92400e">GRANTED</text>
+  <text x="32" y="834" font-size="11" fill="#555">Negação de @HasPermission chega ao cliente como 403 ACCESS_DENIED (archbase-error-handling). O motivo e a cadeia de portões aparecem no log e em POST</text>
+  <text x="32" y="850" font-size="11" fill="#555">/api/v1/security/diagnostics/simulate.</text>
+  <rect x="32" y="862" width="14" height="14" rx="3" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <text x="52" y="873" font-size="11" fill="#555">portão</text>
+  <rect x="114.4" y="862" width="14" height="14" rx="3" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="134" y="873" font-size="11" fill="#555">nega (para aqui)</text>
+  <rect x="260.8" y="862" width="14" height="14" rx="3" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="281" y="873" font-size="11" fill="#555">concede</text>
+</svg>

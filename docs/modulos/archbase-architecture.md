@@ -5,7 +5,10 @@ sidebar_position: 15
 
 # archbase-architecture
 
-Módulo com **anotações de arquitetura** e regras ArchUnit para validação.
+Anotações para declarar o estilo arquitetural do código: camadas, onion (clássica e simplificada) e hexagonal. O jar
+só tem anotações e um arquivo de metadados — nenhuma dependência, nenhum comportamento em tempo de execução, nenhuma
+auto-configuração. Quem verifica as anotações são as regras de
+[archbase-architecture-rules](/docs/modulos/architecture-rules).
 
 ## Instalação
 
@@ -13,213 +16,137 @@ Módulo com **anotações de arquitetura** e regras ArchUnit para validação.
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-architecture</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
-## Anotações Hexagonais
+`archbase-architecture-rules` já traz este módulo; declare-o em escopo `compile` porque as anotações ficam no código
+de produção.
 
-### @Application
+## Anotações
 
-Marca o pacote ou classe como aplicação principal:
+Todas têm `@Retention(RUNTIME)` e `@Target({PACKAGE, TYPE})`: vão no tipo ou no `package-info.java`.
 
-```java
-@Application
-package com.minhaempresa.aplicacao;
-```
+| Estilo | Pacote | Anotações (de cima para baixo / de fora para dentro) |
+|---|---|---|
+| Camadas | `br.com.archbase.layered` | `@InterfaceLayer`, `@ApplicationLayer`, `@DomainLayer`, `@InfrastructureLayer` |
+| Onion clássica | `br.com.archbase.onion.classical` | `@InfrastructureRing`, `@ApplicationServiceRing`, `@DomainServiceRing`, `@DomainModelRing` |
+| Onion simplificada | `br.com.archbase.onion.simplified` | `@InfrastructureRing`, `@ApplicationRing`, `@DomainRing` |
+| Hexagonal | `br.com.archbase.hexagonal` | `@Application`, `@Port`, `@PrimaryPort`, `@SecondaryPort`, `@Adapter`, `@PrimaryAdapter`, `@SecondaryAdapter` |
 
-### @Port
+As anotações hexagonais têm os atributos opcionais `name` e `description` (padrão `""`); as demais não têm atributos.
+`@PrimaryPort` e `@SecondaryPort` são meta-anotadas com `@Port`; `@PrimaryAdapter` e `@SecondaryAdapter`, com
+`@Adapter`.
 
-Marca interfaces que definem contratos (ports):
+As duas onions têm uma `@InfrastructureRing` cada, em pacotes diferentes: importe a do estilo que você usa.
 
-```java
-@Port
-public interface PedidoRepository {
-    Pedido save(Pedido pedido);
-}
-```
+![Os quatro estilos e as dependências que ArchbaseArchitectureStyleRules permite e recusa](/img/architecture-styles.svg)
 
-### @Adapter
+## Uso
 
-Marca classes que implementam adaptação:
-
-```java
-@PrimaryAdapter
-@RestController
-public class PedidoController {
-    // Adapter primário (REST)
-}
-
-@SecondaryAdapter
-@Repository
-public class PedidoRepositoryImpl {
-    // Adapter secundário (Database)
-}
-```
-
-## Anotações Layered
-
-### Camadas
+Anotar o pacote raiz de cada camada é o uso esperado; o tipo herda a anotação do pacote mais próximo (o próprio tipo,
+depois o pacote e os pacotes pais).
 
 ```java
-@InterfaceLayer
-public class RestController { }
-
-@ApplicationLayer
-public class ApplicationService { }
-
+// src/main/java/com/acme/app/domain/package-info.java
 @DomainLayer
-public class DomainEntity { }
+package com.acme.app.domain;
 
-@InfrastructureLayer
-public class PersistenceRepository { }
+import br.com.archbase.layered.DomainLayer;
 ```
 
-## Anotações Onion
-
-### Cebolas Clássicas
-
 ```java
-@InfrastructureRing
-public class InfrastructureConfig { }
+// src/main/java/com/acme/app/api/package-info.java
+@InterfaceLayer
+package com.acme.app.api;
 
-@ApplicationServiceRing
-public class ApplicationService { }
-
-@DomainServiceRing
-public class DomainService { }
-
-@DomainModelRing
-public class Entity { }
+import br.com.archbase.layered.InterfaceLayer;
 ```
 
-### Cebolas Simplificadas
+Na hexagonal, as anotações costumam ir no tipo:
 
 ```java
-@InfrastructureRing
-public class JpaConfig { }
+import br.com.archbase.hexagonal.PrimaryPort;
+import br.com.archbase.hexagonal.SecondaryAdapter;
+import br.com.archbase.hexagonal.SecondaryPort;
 
-@ApplicationRing
-public class Service { }
+@PrimaryPort(description = "Cadastro de clientes")
+public interface CadastrarCliente {
+    ClienteId cadastrar(NovoCliente comando);
+}
 
-@DomainRing
-public class Entity { }
+@SecondaryPort
+public interface Clientes {
+    void salvar(Cliente cliente);
+}
+
+@SecondaryAdapter(name = "Clientes em JPA")
+class ClientesJpaAdapter implements Clientes { ... }
 ```
 
-## ArchUnit Rules
+## Verificação
 
-### Validação de Arquitetura
-
-```java
-import static br.com.archbase.architecture.ArchbaseHexagonalRules;
-import com.tngtech.archunit.junit.ArchTest;
-
-@ArchTest
-static final ArchRule rule = ArchbaseHexagonalRules
-    .domainShouldNotDependOnInfrastructure(
-        "com.minhaempresa.domain",
-        "com.minhaempresa.infrastructure"
-    );
-```
-
-### Regras Disponíveis
-
-| Regra | Descrição |
-|-------|-----------|
-| `hexagonalRules()` | Valida estrutura hexagonal |
-| `domainShouldNotDependOnInfrastructure()` | Domínio isento de infraestrutura |
-| `adaptersShouldFollowPortRules()` | Adapters respeitam ports |
-| `valueObjectsShouldBeImmutable()` | Value Objects são imutáveis |
-| `entitiesShouldRespectNaming()` | Entidades têm nomenclatura correta |
-
-## Teste Completo
+Sem uma regra, as anotações são só documentação: nada impede uma dependência proibida. A verificação está em
+`archbase-architecture-rules`, que tem de vir em escopo `test`:
 
 ```java
-import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.junit.ArchTest;
-import com.tngtech.archunit.lang.ArchRule;
+import br.com.archbase.architecture.rules.core.ArchbaseArchitectureRules;
+import br.com.archbase.architecture.rules.core.ArchbaseArchitectureRules.ArchitectureStyle;
 import org.junit.jupiter.api.Test;
 
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
-
-class MinhaArquiteturaTest {
+class EstiloArquiteturalTest {
 
     @Test
-    void deveRespeitarArquiteturaEmCamadas() {
-        var rule = layeredArchitecture()
-                .layer("Interface").definedBy("..interface..")
-                .layer("Application").definedBy("..application..")
-                .layer("Domain").definedBy("..domain..")
-                .layer("Infrastructure").definedBy("..infrastructure..")
-
-                .whereLayer("Interface").mayNotBeAccessedByAnyLayer()
-                .whereLayer("Application").mayOnlyBeAccessedByLayers("Interface")
-                .whereLayer("Domain").mayOnlyBeAccessedByLayers("Application", "Infrastructure")
-                .whereLayer("Infrastructure").mayOnlyBeAccessedByLayers("Application");
-
-        rule.check(JavaClasses.inPackage("com.minhaempresa"));
-    }
-
-    @Test
-    void controllersDevemDependerApenasDeServices() {
-        var rule = classes()
-                .that().resideInAPackage("..interface..")
-                .and().haveSimpleNameContaining("Controller")
-                .should().notDependOnClassesThat()
-                .haveSimpleNameContaining("Repository")
-                .because("Controllers devem depender apenas de services");
-
-        rule.check(JavaClasses.inPackage("com.minhaempresa"));
+    void respeitaAsCamadas() {
+        ArchbaseArchitectureRules.forNamespace("com.acme.app")
+            .withArchitectureStyleRules(ArchitectureStyle.LAYERED)
+            .check();
     }
 }
 ```
 
-## Configuração ArchUnit
+Cada estilo também existe como `ArchRule` avulsa em `ArchbaseArchitectureStyleRules` (`layered()`,
+`layeredStrict()`, `onionClassical()`, `onionSimplified()`, `hexagonal()`), para quem usa ArchUnit direto:
 
-```xml
-<dependency>
-    <groupId>com.tngtech.archunit</groupId>
-    <artifactId>archunit-junit5</artifactId>
-    <version>1.0.1</version>
-    <scope>test</scope>
-</dependency>
+```java
+import br.com.archbase.architecture.rules.architecture.ArchbaseArchitectureStyleRules;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+
+@Test
+void hexagonal() {
+    var classes = new ClassFileImporter().importPackages("com.acme.app");
+    ArchbaseArchitectureStyleRules.hexagonal().check(classes);
+}
 ```
 
-## Exemplo de Estrutura
+| Estilo | O que a regra recusa |
+|---|---|
+| `LAYERED` | Dependência para camada acima |
+| `LAYERED_STRICT` | Dependência para camada acima ou que pule a imediatamente abaixo |
+| `ONION_CLASSICAL`, `ONION_SIMPLIFIED` | Anel interno que depende de anel externo |
+| `HEXAGONAL` | `@Application` ou porta que depende de adaptador; `@PrimaryAdapter` que depende de `@SecondaryAdapter` e vice-versa (`@Adapter` genérico fica isento) |
+
+Tipo sem anotação na cadeia é ignorado: ligar a regra num projeto sem as anotações não acusa nada. A regra também
+depende de o ArchUnit ler as classes — com ArchUnit 1.0.1 (gerenciado até a 3.5.0) nada é importado em Java 25 e tudo
+passa; o framework gerencia 1.4.2. Veja [archbase-architecture-rules](/docs/modulos/architecture-rules#instalação).
+
+## Metadados para ferramentas
+
+`META-INF/jmolecules-stereotypes.json` descreve as anotações como estereótipos, em quatro grupos
+(`archbase.architecture.hexagonal`, `.layered`, `.onion.classical`, `.onion.simplified`), no formato de estereótipos
+do jMolecules, para ferramentas que leem esse arquivo. O framework não o lê.
+
+## Exemplo de estrutura
 
 ```
-com.minhaempresa
-├── interface          (Controllers, REST endpoints)
-├── application        (Services, Use Cases)
-├── domain            (Entities, Value Objects, Repository interfaces)
-└── infrastructure    (JPA, External APIs)
+com.acme.app
+├── api               @InterfaceLayer       (controllers REST)
+├── application       @ApplicationLayer     (serviços, casos de uso)
+├── domain            @DomainLayer          (entidades, value objects, interfaces de repositório)
+└── infrastructure    @InfrastructureLayer  (JPA, clientes de APIs externas)
 ```
 
-## Validação Contínua
+## Próximos passos
 
-Configure no CI/CD:
-
-```yaml
-# .github/workflows/architecture.yml
-name: Architecture Check
-
-on: [push, pull_request]
-
-jobs:
-  archunit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - name: Set up JDK 17
-        uses: actions/setup-java@v3
-        with:
-          java-version: '17'
-      - name: Run ArchUnit
-        run: mvn test -Dtest=MinhaArquiteturaTest
-```
-
-## Próximos Passos
-
-- [Domain-Driven Design](/docs/modulos/domain-driven-design) - DDD no Archbase
-- [ArchUnit Docs](https://www.archunit.org/) - Documentação oficial
+- [archbase-architecture-rules](/docs/modulos/architecture-rules) — regras DDD, Spring, segurança e de estilo
+- [Domain-Driven Design](/docs/modulos/domain-driven-design)

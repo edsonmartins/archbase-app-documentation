@@ -1,227 +1,110 @@
 ---
-title: archbase-jackson
+title: Jackson
 sidebar_position: 14
 ---
 
-# archbase-jackson
+# Jackson no Archbase
 
-Módulo Jackson para **serialização otimizada de Value Objects**.
+:::info Não existe módulo `archbase-jackson`
+Não há artefato `archbase-jackson`, classe `ArchbaseJacksonModule` nem propriedade `archbase.jackson.*`, e o
+framework não detecta objetos de valor para serializá-los como um valor só. O que existe sobre JSON está descrito
+abaixo.
+:::
 
-## Instalação
+## Jackson 3 e Jackson 2
 
-```xml
-<dependency>
-    <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-jackson</artifactId>
-    <version>${archbase.version}</version>
-</dependency>
-```
+O Archbase 3.5 roda sobre o Spring Boot 4, que configura o **Jackson 3** (pacotes `tools.jackson.*`, `JsonMapper`).
+Os módulos do framework que leem ou escrevem JSON usam o Jackson 3. As anotações continuam no pacote
+`com.fasterxml.jackson.annotation` (`@JsonValue`, `@JsonCreator`, `@JsonIgnore`...), compartilhadas pelas duas versões.
 
-## Configuração
+O **Jackson 2** (`com.fasterxml.jackson.databind`) ainda aparece em dois lugares:
 
-```yaml
-archbase:
-  jackson:
-    enabled: false  # Desabilitado por padrão
-```
+| Onde | Por quê |
+|---|---|
+| `archbase-hypersistence` | O `JsonType` do Hypersistence Utils usa o Jackson 2 internamente para ler e gravar colunas JSON |
+| `archbase-offline-sync` | Usa `com.fasterxml.jackson.databind.JsonNode` num DTO |
 
-## Funcionalidade
+Consequências práticas:
 
-Detecta automaticamente Value Objects com um único campo e os serializa como o valor direto:
+- Um `com.fasterxml.jackson.databind.ObjectMapper` (Jackson 2) **não é bean** no Spring Boot 4, mesmo com o jar no
+  classpath. Classe da aplicação que o injeta faz o contexto não subir
+  (`No qualifying bean of type 'com.fasterxml.jackson.databind.ObjectMapper'`). Migre para o `JsonMapper` do Jackson 3
+  ou declare o bean do Jackson 2 você mesmo.
+- Módulo do Jackson 2 não é aplicado ao `JsonMapper` do Spring, e vice-versa.
+- Em atributo `@Type(JsonType.class)`, quem serializa é o Jackson 2 do Hypersistence, não o mapper do Spring: um
+  `JsonNode` nesse atributo é o do Jackson 2.
 
-```java
-// Sem módulo: {"cpf": {"numero": "123.456.789-09"}}
-// Com módulo:  {"cpf": "123.456.789-09"}
-```
+## Identificadores tipados
 
-## Requisitos
-
-O módulo detecta Value Objects que atendem a um dos critérios:
-
-1. Implementam a interface `ValueObject` do Archbase
-2. Possuem anotação `@DomainValueObject`
-3. São classes imutáveis (`final`) com um único campo privado final
-
-## Exemplos
-
-### Value Object Simples
+O único módulo Jackson do framework é o `ArchbaseIdentifierJacksonModule` (no `archbase-domain-driven-design`), que
+serializa `record PedidoId(UUID value) implements Identifier` como o valor (`"3f1c…"`) em vez de objeto. Não é
+registrado automaticamente; exponha-o como bean:
 
 ```java
-@DomainValueObject
-public class CPF {
+import br.com.archbase.ddd.infraestructure.jackson.ArchbaseIdentifierJacksonModule;
+import tools.jackson.databind.JacksonModule;
 
-    private final String numero;
-
-    public CPF(String numero) {
-        this.numero = Objects.requireNonNull(numero);
-    }
-
-    public String getNumero() {
-        return numero;
-    }
+@Bean
+JacksonModule archbaseIdentifierModule() {
+    return new ArchbaseIdentifierJacksonModule();
 }
 ```
 
-### Serialização Automática
+O Spring Boot acrescenta ao `JsonMapper` todo bean `JacksonModule`. Detalhes em
+[Identificadores tipados](/docs/modulos/identifier).
+
+## Objetos de valor
+
+Os tipos do [archbase-value-objects](/docs/modulos/value-objects) (`CPF`, `CNPJ`, `EmailAddress`, `Telefone`,
+`Endereco`) não têm anotação nem serializador Jackson, e os acessores não seguem o padrão JavaBean (`numero()`, não
+`getNumero()`). Não os exponha direto na API: converta para um DTO com os campos em texto.
+
+Para um objeto de valor seu que deve aparecer no JSON como um valor só, use as anotações:
 
 ```java
-@Service
-public class ClienteService {
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
 
-    private final ObjectMapper mapper;
+public record CodigoProduto(String valor) {
 
-    public String toJson(Cliente cliente) {
-        // CPF é serializado como String direta
-        return mapper.writeValueAsString(cliente);
-    }
-}
-```
-
-### Desserialização
-
-O módulo também suporta desserialização automática:
-
-```java
-// JSON: {"cpf": "123.456.789-09"}
-// Desserializado para: new CPF("123.456.789-09")
-```
-
-Para isso, o Value Object deve ter:
-- Um construtor com um parâmetro, OU
-- Um método estático `of()` ou `from()`
-
-```java
-@DomainValueObject
-public class CPF {
-
-    private final String numero;
-
-    public CPF(String numero) {
-        this.numero = numero;
-    }
-
-    // Método factory (opcional)
-    public static CPF of(String numero) {
-        return new CPF(numero);
-    }
-}
-```
-
-## Configuração Manual
-
-```java
-@Configuration
-public class JacksonConfig {
-
-    @Bean
-    public ObjectMapper objectMapper() {
-        ObjectMapper mapper = new ObjectMapper();
-        mapper.registerModule(new ArchbaseJacksonModule());
-        return mapper;
-    }
-}
-```
-
-## Integração com archbase-identifier
-
-Os módulos trabalham juntos para serialização otimizada:
-
-```java
-@Entity
-public class Pedido {
-
-    @ArchbaseIdentifier
-    private PedidoId id;
-
-    private CPF cpfCliente;  // Value Object serializado como String
-}
-
-// JSON resultante:
-// {"id": "123e4567-e89b-12d3-a456-426614174000", "cpfCliente": "123.456.789-09"}
-```
-
-## Exemplos de Value Objects
-
-### Email
-
-```java
-@DomainValueObject
-public class Email {
-
-    private final String endereco;
-
-    public Email(String endereco) {
-        if (!endereco.matches(".+@.+\\..+")) {
-            throw new IllegalArgumentException("E-mail inválido");
+    @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
+    public CodigoProduto {
+        if (valor == null || !valor.matches("[A-Z]{3}-\\d{4}")) {
+            throw new IllegalArgumentException("Código inválido: " + valor);
         }
-        this.endereco = endereco;
     }
 
-    public static Email of(String endereco) {
-        return new Email(endereco);
+    @JsonValue
+    public String valor() {
+        return valor;
     }
 }
+
+// {"codigo": "ABC-1234"} em vez de {"codigo": {"valor": "ABC-1234"}}
 ```
 
-### Monetário
+## Usando o mapper do Spring
 
 ```java
-@DomainValueObject
-public class Dinheiro {
+import tools.jackson.databind.json.JsonMapper;
 
-    private final BigDecimal valor;
+@Service
+public class ExportacaoService {
 
-    public Dinheiro(BigDecimal valor) {
-        this.valor = valor != null ? value : BigDecimal.ZERO;
+    private final JsonMapper jsonMapper;
+
+    public ExportacaoService(JsonMapper jsonMapper) {
+        this.jsonMapper = jsonMapper;
     }
 
-    public static Dinheiro of(BigDecimal valor) {
-        return new Dinheiro(valor);
-    }
-}
-```
-
-## Limitações
-
-- Funciona apenas para Value Objects com **um único campo**
-- O construtor ou método factory deve aceitar o valor diretamente
-- Campos sintéticos do Lombok são ignorados automaticamente
-
-## Solução de Problemas
-
-### Value Object Não É Serializado Como Valor
-
-Verifique se o módulo está habilitado:
-
-```yaml
-archbase:
-  jackson:
-    enabled: true
-```
-
-### Erro de Desserialização
-
-Adicione um construtor ou método factory:
-
-```java
-@DomainValueObject
-public class MeuVO {
-
-    private final String valor;
-
-    // Opção 1: Construtor
-    public MeuVO(String valor) {
-        this.valor = valor;
-    }
-
-    // Opção 2: Método factory
-    public static MeuVO of(String valor) {
-        return new MeuVO(valor);
+    public String exportar(PedidoDto pedido) {
+        return jsonMapper.writeValueAsString(pedido);   // Jackson 3: JacksonException é não verificada
     }
 }
 ```
 
-## Próximos Passos
+## Próximos passos
 
-- [archbase-identifier](/docs/modulos/identifier) - Identificadores
-- [archbase-value-objects](/docs/modulos/value-objects) - Value Objects comuns
+- [Identificadores tipados](/docs/modulos/identifier)
+- [Value Objects](/docs/modulos/value-objects)
+- [archbase-hypersistence](/docs/modulos/hypersistence)

@@ -1,177 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" fill="none">
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 1000 560" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
   <defs>
-    <style>
-      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
-      .text { font-family: 'Inter', system-ui, sans-serif; }
-      .title { font-size: 18px; font-weight: 700; fill: #1a1a1a; }
-      .subtitle { font-size: 13px; font-weight: 600; fill: #333; }
-      .label { font-size: 11px; font-weight: 500; fill: #555; }
-      .small { font-size: 10px; font-weight: 400; fill: #666; }
-      .folder { font-size: 11px; font-weight: 600; fill: #333; }
-    </style>
-    <linearGradient id="domainGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#0EA5E9;stop-opacity:0.1" />
-      <stop offset="100%" style="stop-color:#0284c7;stop-opacity:0.1" />
-    </linearGradient>
-    <linearGradient id="appGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#38bdf8;stop-opacity:0.1" />
-      <stop offset="100%" style="stop-color:#0ea5e9;stop-opacity:0.1" />
-    </linearGradient>
-    <linearGradient id="infraGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#7dd3fc;stop-opacity:0.1" />
-      <stop offset="100%" style="stop-color:#38bdf8;stop-opacity:0.1" />
-    </linearGradient>
+    <marker id="seta" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/></marker>
+    <marker id="setaCinza" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#555"/></marker>
+    <marker id="setaVermelha" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#dc2626"/></marker>
+    <marker id="setaAmbar" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#f59e0b"/></marker>
   </defs>
-
-  <!-- Background -->
-  <rect width="900" height="520" fill="#ffffff"/>
-
-  <!-- Title -->
-  <text x="450" y="25" text-anchor="middle" class="text title">Estrutura de Projeto Hexagonal</text>
-
-  <!-- Root folder -->
-  <g transform="translate(30, 50)">
-    <rect x="0" y="0" width="840" height="450" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
-    <text x="15" y="22" class="text folder">📁 meu-projeto/</text>
-  </g>
-
-  <!-- Domain Module -->
-  <g transform="translate(60, 95)">
-    <rect x="0" y="0" width="180" height="380" rx="10" fill="url(#domainGrad)" stroke="#0EA5E9" stroke-width="2"/>
-    <rect x="0" y="0" width="180" height="32" rx="10" fill="#0EA5E9"/>
-    <rect x="0" y="24" width="180" height="12" fill="#0EA5E9"/>
-    <text x="90" y="22" text-anchor="middle" class="text" fill="white" font-size="12" font-weight="600">domain/</text>
-    <text x="90" y="55" text-anchor="middle" class="text label">CORE DO NEGÓCIO</text>
-
-    <g transform="translate(12, 75)">
-      <text y="0" class="text small">📁 entity/</text>
-      <text x="15" y="18" class="text small" fill="#777">Cliente.java</text>
-      <text x="15" y="34" class="text small" fill="#777">Pedido.java</text>
-
-      <text y="58" class="text small">📁 valueobject/</text>
-      <text x="15" y="76" class="text small" fill="#777">CPF.java</text>
-      <text x="15" y="92" class="text small" fill="#777">Email.java</text>
-
-      <text y="116" class="text small">📁 aggregate/</text>
-      <text x="15" y="134" class="text small" fill="#777">PedidoAggregate.java</text>
-
-      <text y="158" class="text small">📁 repository/</text>
-      <text x="15" y="176" class="text small" fill="#777">(interfaces)</text>
-
-      <text y="200" class="text small">📁 service/</text>
-      <text x="15" y="218" class="text small" fill="#777">Domain Services</text>
-
-      <text y="242" class="text small">📁 specification/</text>
-      <text x="15" y="260" class="text small" fill="#777">Queries specs</text>
-    </g>
-  </g>
-
-  <!-- Application Module -->
-  <g transform="translate(260, 95)">
-    <rect x="0" y="0" width="180" height="380" rx="10" fill="url(#appGrad)" stroke="#38bdf8" stroke-width="2"/>
-    <rect x="0" y="0" width="180" height="32" rx="10" fill="#38bdf8"/>
-    <rect x="0" y="24" width="180" height="12" fill="#38bdf8"/>
-    <text x="90" y="22" text-anchor="middle" class="text" fill="white" font-size="12" font-weight="600">application/</text>
-    <text x="90" y="55" text-anchor="middle" class="text label">USE CASES</text>
-
-    <g transform="translate(12, 75)">
-      <text y="0" class="text small">📁 port/</text>
-      <text y="18" class="text small" fill="#666">  input/</text>
-      <text x="15" y="36" class="text small" fill="#777">UseCase interfaces</text>
-      <text y="58" class="text small" fill="#666">  output/</text>
-      <text x="15" y="76" class="text small" fill="#777">Port interfaces</text>
-
-      <text y="100" class="text small">📁 service/</text>
-      <text x="15" y="118" class="text small" fill="#777">UseCase impl</text>
-
-      <text y="142" class="text small">📁 command/</text>
-      <text x="15" y="160" class="text small" fill="#777">Commands (CQRS)</text>
-
-      <text y="184" class="text small">📁 query/</text>
-      <text x="15" y="202" class="text small" fill="#777">Queries (CQRS)</text>
-
-      <text y="226" class="text small">📁 dto/</text>
-      <text x="15" y="244" class="text small" fill="#777">Data Transfer Obj</text>
-
-      <text y="268" class="text small">📁 handler/</text>
-      <text x="15" y="286" class="text small" fill="#777">Event Handlers</text>
-    </g>
-  </g>
-
-  <!-- Infrastructure Module -->
-  <g transform="translate(460, 95)">
-    <rect x="0" y="0" width="180" height="380" rx="10" fill="url(#infraGrad)" stroke="#7dd3fc" stroke-width="2"/>
-    <rect x="0" y="0" width="180" height="32" rx="10" fill="#7dd3fc"/>
-    <rect x="0" y="24" width="180" height="12" fill="#7dd3fc"/>
-    <text x="90" y="22" text-anchor="middle" class="text" fill="white" font-size="12" font-weight="600">infrastructure/</text>
-    <text x="90" y="55" text-anchor="middle" class="text label">ADAPTERS</text>
-
-    <g transform="translate(12, 75)">
-      <text y="0" class="text small">📁 input/</text>
-      <text y="18" class="text small" fill="#666">  rest/</text>
-      <text x="15" y="36" class="text small" fill="#777">Controllers</text>
-      <text y="58" class="text small" fill="#666">  graphql/</text>
-      <text x="15" y="76" class="text small" fill="#777">Resolvers</text>
-
-      <text y="100" class="text small">📁 output/</text>
-      <text y="118" class="text small" fill="#666">  persistence/</text>
-      <text x="15" y="136" class="text small" fill="#777">JPA Entities</text>
-      <text x="15" y="152" class="text small" fill="#777">Repositories</text>
-      <text y="174" class="text small" fill="#666">  messaging/</text>
-      <text x="15" y="192" class="text small" fill="#777">MQTT/JMS</text>
-      <text y="214" class="text small" fill="#666">  external/</text>
-      <text x="15" y="232" class="text small" fill="#777">HTTP Clients</text>
-    </g>
-  </g>
-
-  <!-- Config Module -->
-  <g transform="translate(660, 95)">
-    <rect x="0" y="0" width="180" height="380" rx="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
-    <rect x="0" y="0" width="180" height="32" rx="10" fill="#f59e0b"/>
-    <rect x="0" y="24" width="180" height="12" fill="#f59e0b"/>
-    <text x="90" y="22" text-anchor="middle" class="text" fill="white" font-size="12" font-weight="600">config/</text>
-    <text x="90" y="55" text-anchor="middle" class="text label">CONFIGURAÇÕES</text>
-
-    <g transform="translate(12, 75)">
-      <text y="0" class="text small">📄 SecurityConfig.java</text>
-      <text y="30" class="text small">📄 DatabaseConfig.java</text>
-      <text y="60" class="text small">📄 MqttConfig.java</text>
-      <text y="90" class="text small">📄 application.yml</text>
-    </g>
-  </g>
-
-  <!-- Dependency arrows -->
-  <g stroke="#666" stroke-width="2" fill="none">
-    <!-- Infra -> Domain -->
-    <path d="M 460 285 L 250 285" stroke-dasharray="4,2" marker-end="url(#arrow)"/>
-    <!-- App -> Domain -->
-    <path d="M 260 240 L 240 240 L 240 285" stroke-dasharray="4,2"/>
-    <!-- Infra -> App -->
-    <path d="M 460 240 L 450 240" stroke-dasharray="4,2"/>
-  </g>
-
-  <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-      <polygon points="0 0, 8 3, 0 6" fill="#666"/>
-    </marker>
-  </defs>
-
-  <!-- Legend -->
-  <g transform="translate(60, 465)">
-    <rect x="0" y="0" width="780" height="25" rx="6" fill="#f1f5f9"/>
-
-    <circle cx="20" cy="12" r="7" fill="#0EA5E9"/>
-    <text x="35" y="16" class="text small">Domínio (Core)</text>
-
-    <circle cx="160" cy="12" r="7" fill="#38bdf8"/>
-    <text x="175" y="16" class="text small">Aplicação (Ports)</text>
-
-    <circle cx="310" cy="12" r="7" fill="#7dd3fc"/>
-    <text x="325" y="16" class="text small">Infraestrutura (Adapters)</text>
-
-    <circle cx="500" cy="12" r="7" fill="#f59e0b"/>
-    <text x="515" y="16" class="text small">Configurações</text>
-
-    <text x="650" y="16" class="text small">→ Dependências apontam para o Core</text>
-  </g>
+  <rect x="0" y="0" width="1000" height="560" rx="14" fill="#ffffff"/>
+  <text x="500.0" y="32" font-size="18" font-weight="700" fill="#1a1a1a" text-anchor="middle">Pacotes de um projeto hexagonal com Archbase</text>
+  <text x="500" y="56" font-size="11" font-weight="400" fill="#555" text-anchor="middle">com.exemplo  ·  a anotação no package-info.java declara o papel (opcional, verificada por archbase-architecture-rules)</text>
+  <rect x="20" y="76" width="230" height="334" rx="10" fill="#f8fafc" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="135.0" y="100" font-size="14" font-weight="700" fill="#0284c7" text-anchor="middle">adapter.in</text>
+  <text x="135.0" y="118" font-size="11" font-weight="600" fill="#b45309" text-anchor="middle">@PrimaryAdapter</text>
+  <rect x="30" y="134" width="210" height="74" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="135.0" y="151.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">rest/</text>
+  <text x="135.0" y="166.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">PedidoController</text>
+  <text x="135.0" y="181.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">@RestController</text>
+  <text x="135.0" y="196.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">@HasPermission (método)</text>
+  <rect x="30" y="216" width="210" height="59" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="135.0" y="233.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">(opcional) CQRS</text>
+  <text x="135.0" y="248.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">commandBus.dispatch(...)</text>
+  <text x="135.0" y="263.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">queryBus.dispatch(...)</text>
+  <rect x="270" y="76" width="230" height="334" rx="10" fill="#f0f9ff" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="385.0" y="100" font-size="14" font-weight="700" fill="#0284c7" text-anchor="middle">application</text>
+  <text x="385.0" y="118" font-size="11" font-weight="600" fill="#b45309" text-anchor="middle">anotação por subpacote</text>
+  <rect x="280" y="134" width="210" height="44" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="385.0" y="151.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">port/in/  (@PrimaryPort)</text>
+  <text x="385.0" y="166.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">PedidoUseCase (interface)</text>
+  <rect x="280" y="186" width="210" height="44" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="385.0" y="203.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">port/out/  (@SecondaryPort)</text>
+  <text x="385.0" y="218.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">PedidoPersistencePort</text>
+  <rect x="280" y="238" width="210" height="59" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="385.0" y="255.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">service/  (@Application)</text>
+  <text x="385.0" y="270.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">PedidoService</text>
+  <text x="385.0" y="285.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">implements PedidoUseCase</text>
+  <rect x="280" y="305" width="210" height="74" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="385.0" y="322.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">command/</text>
+  <text x="385.0" y="337.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">CriarPedidoCommand (record)</text>
+  <text x="385.0" y="352.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">CriarPedidoHandler</text>
+  <text x="385.0" y="367.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">@CommandMapping</text>
+  <rect x="520" y="76" width="220" height="334" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="630.0" y="100" font-size="14" font-weight="700" fill="#0284c7" text-anchor="middle">domain</text>
+  <text x="630.0" y="118" font-size="11" font-weight="600" fill="#b45309" text-anchor="middle">@Application (núcleo)</text>
+  <rect x="530" y="134" width="200" height="89" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="630.0" y="151.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">model/</text>
+  <text x="630.0" y="166.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">Pedido extends</text>
+  <text x="630.0" y="181.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">DomainAggregatorBase&lt;Pedido&gt;</text>
+  <text x="630.0" y="196.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">ItemPedido extends</text>
+  <text x="630.0" y="211.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">DomainEntityBase&lt;Pedido&gt;</text>
+  <rect x="530" y="231" width="200" height="44" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="630.0" y="248.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">valueobject/</text>
+  <text x="630.0" y="263.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">Dinheiro implements ValueObject</text>
+  <rect x="530" y="283" width="200" height="59" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="630.0" y="300.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">specification/</text>
+  <text x="630.0" y="315.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">PedidoAprovavel implements</text>
+  <text x="630.0" y="330.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">AbstractArchbaseSpecification</text>
+  <rect x="760" y="76" width="220" height="334" rx="10" fill="#f8fafc" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="870.0" y="100" font-size="14" font-weight="700" fill="#0284c7" text-anchor="middle">adapter.out</text>
+  <text x="870.0" y="118" font-size="11" font-weight="600" fill="#b45309" text-anchor="middle">@SecondaryAdapter</text>
+  <rect x="770" y="134" width="200" height="74" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="870.0" y="151.8" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">persistence/</text>
+  <text x="870.0" y="166.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">PedidoEntity extends</text>
+  <text x="870.0" y="181.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">TenantPersistenceEntityBase</text>
+  <text x="870.0" y="196.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">fromDomain / toDomain</text>
+  <rect x="770" y="216" width="200" height="59" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="870.0" y="233.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">PedidoJpaRepository extends</text>
+  <text x="870.0" y="248.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">ArchbaseCommonJpaRepository</text>
+  <text x="870.0" y="263.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">&lt;PedidoEntity, String, Long&gt;</text>
+  <rect x="770" y="283" width="200" height="59" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="870.0" y="300.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">PedidoPersistenceAdapter</text>
+  <text x="870.0" y="315.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">implements</text>
+  <text x="870.0" y="330.8" font-size="10.5" font-weight="400" fill="#555" text-anchor="middle">PedidoPersistencePort</text>
+  <path d="M 250 250 L 266 250" stroke="#0284c7" stroke-width="1.6" fill="none" marker-end="url(#seta)"/>
+  <path d="M 500 250 L 516 250" stroke="#0284c7" stroke-width="1.6" fill="none" marker-end="url(#seta)"/>
+  <path d="M 760 250 L 744 250" stroke="#0284c7" stroke-width="1.6" fill="none" marker-end="url(#seta)"/>
+  <path d="M 870 410 L 870 430 L 385 430 L 385 414" stroke="#0284c7" stroke-width="1.6" fill="none" marker-end="url(#seta)" stroke-dasharray="5,4"/>
+  <text x="628" y="446" font-size="10.5" font-weight="400" fill="#0284c7" text-anchor="middle">o adaptador de saída implementa a porta de port/out</text>
+  <rect x="20" y="460" width="960" height="36" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="500.0" y="481.50899999999996" font-size="11" font-weight="400" fill="#333" text-anchor="middle">config/  ·  BarramentoConfig: @Import(MessageBusSpringConfiguration.class) + @HandlerScan  ·  SegurancaConfig (opcional): CustomSecurityConfiguration</text>
+  <text x="20" y="522" font-size="12" font-weight="400" fill="#333" text-anchor="start">Setas: dependência entre pacotes, sempre em direção ao domínio.</text>
+  <text x="20" y="542" font-size="12" font-weight="400" fill="#333" text-anchor="start">archbase.app.jpa.entities e archbase.app.jpa.repositories apontam para com.exemplo.adapter.out.persistence.</text>
 </svg>

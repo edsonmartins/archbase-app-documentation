@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 610" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+<rect x="0" y="0" width="960" height="610" rx="16" fill="#ffffff"/>
+<text x="480" y="38" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">Camadas de teste de uma aplicação Archbase</text>
+<rect x="20" y="70" width="190" height="92" rx="10" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.2"/>
+<text x="115" y="110" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">Domínio</text>
+<text x="115" y="130" text-anchor="middle" font-size="11" fill="#333">unidade, sem Spring</text>
+<rect x="226" y="70" width="300" height="92" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.2"/>
+<text x="376" y="110" text-anchor="middle" font-size="12" font-weight="600" fill="#0284c7">JUnit Jupiter + AssertJ</text>
+<text x="376" y="130" text-anchor="middle" font-size="12" font-weight="500" fill="#333">EntityBuilder, EntityFixture</text>
+<rect x="542" y="70" width="398" height="92" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1"/>
+<text x="556" y="102.0" font-size="11.5" fill="#333">Regras do agregado, validate(), value objects.</text>
+<text x="556" y="120.0" font-size="11.5" fill="#333">EntityBuilder atribui campos por reflexão;</text>
+<text x="556" y="138.0" font-size="11.5" fill="#333">EntityFixture é registro estático global.</text>
+<rect x="20" y="174" width="190" height="92" rx="10" fill="#bae6fd" stroke="#0284c7" stroke-width="1.2"/>
+<text x="115" y="214" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">Serviço</text>
+<text x="115" y="234" text-anchor="middle" font-size="11" fill="#333">unidade, com mocks</text>
+<rect x="226" y="174" width="300" height="92" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.2"/>
+<text x="376" y="214" text-anchor="middle" font-size="12" font-weight="600" fill="#0284c7">Mockito</text>
+<text x="376" y="234" text-anchor="middle" font-size="12" font-weight="500" fill="#333">@ExtendWith(MockitoExtension.class)</text>
+<rect x="542" y="174" width="398" height="92" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1"/>
+<text x="556" y="215.0" font-size="11.5" fill="#333">Repositórios e portas substituídos por mock.</text>
+<text x="556" y="233.0" font-size="11.5" fill="#333">Rápido; não exercita JPA, tenant nem filtros.</text>
+<rect x="20" y="278" width="190" height="92" rx="10" fill="#7dd3fc" stroke="#0284c7" stroke-width="1.2"/>
+<text x="115" y="318" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">Integração</text>
+<text x="115" y="338" text-anchor="middle" font-size="11" fill="#333">contexto Spring real</text>
+<rect x="226" y="278" width="300" height="92" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.2"/>
+<text x="376" y="318" text-anchor="middle" font-size="12" font-weight="600" fill="#0284c7">@ArchbaseTest = @SpringBootTest</text>
+<text x="376" y="338" text-anchor="middle" font-size="12" font-weight="500" fill="#333">+ @ActiveProfiles("test"); MockMvc</text>
+<rect x="542" y="278" width="398" height="92" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1"/>
+<text x="556" y="310.0" font-size="11.5" fill="#333">H2 não vem com o Archbase: declare-o em escopo test.</text>
+<text x="556" y="328.0" font-size="11.5" fill="#333">Propriedades obrigatórias: archbase.security.jwt.*,</text>
+<text x="556" y="346.0" font-size="11.5" fill="#333">whitelist e cors.*; tenant pelo token ou X-TENANT-ID.</text>
+<rect x="20" y="382" width="190" height="92" rx="10" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2"/>
+<text x="115" y="422" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">Segurança</text>
+<text x="115" y="442" text-anchor="middle" font-size="11" fill="#333">quem acessa e de qual tenant</text>
+<rect x="226" y="382" width="300" height="92" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.2"/>
+<text x="376" y="422" text-anchor="middle" font-size="12" font-weight="600" fill="#0284c7">POST /api/v1/auth/authenticate</text>
+<text x="376" y="442" text-anchor="middle" font-size="12" font-weight="500" fill="#333">→ Authorization: Bearer &lt;token&gt;</text>
+<rect x="542" y="382" width="398" height="92" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1"/>
+<text x="556" y="405.0" font-size="11.5" fill="#333">Login real com UserEntity gravado no banco:</text>
+<text x="556" y="423.0" font-size="11.5" fill="#333">@HasPermission avalia o usuário real.</text>
+<text x="556" y="441.0" font-size="11.5" font-weight="600" fill="#dc2626">@WithMockArchbaseUser não é UserEntity:</text>
+<text x="556" y="459.0" font-size="11.5" font-weight="600" fill="#dc2626">@HasPermission nega o acesso.</text>
+<rect x="20" y="486" width="190" height="92" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.2"/>
+<text x="115" y="526" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">Arquitetura</text>
+<text x="115" y="546" text-anchor="middle" font-size="11" fill="#333">bytecode, sem contexto</text>
+<rect x="226" y="486" width="300" height="92" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="1.2"/>
+<text x="376" y="526" text-anchor="middle" font-size="12" font-weight="600" fill="#0284c7">archbase-architecture-rules</text>
+<text x="376" y="546" text-anchor="middle" font-size="12" font-weight="500" fill="#333">Taikai 1.63.0 + ArchUnit 1.4.2</text>
+<rect x="542" y="486" width="398" height="92" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1"/>
+<text x="556" y="518.0" font-size="11.5" fill="#333">DDD, Spring, nomenclatura, segurança, tenant,</text>
+<text x="556" y="536.0" font-size="11.5" fill="#333">agregados e estilos. Com ArchUnit 1.0.1 as</text>
+<text x="556" y="554.0" font-size="11.5" fill="#333">regras importam zero classes e passam.</text>
+</svg>

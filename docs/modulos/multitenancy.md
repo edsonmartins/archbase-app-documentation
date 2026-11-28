@@ -5,441 +5,219 @@ sidebar_position: 5
 
 # archbase-multitenancy
 
-O módulo **archbase-multitenancy** fornece suporte multi-tenant para aplicações Spring Boot, permitindo que múltiplos inquilinos compartilhem a mesma aplicação.
+Isolamento de dados por tenant **numa coluna** das tabelas, com o `@TenantId` do Hibernate 7, e filtro opcional por
+empresa dentro do tenant. **Não há** suporte a esquema ou banco separado por tenant, nem resolução de tenant por
+subdomínio. Para o passo a passo, veja [Configuração multi-tenancy](/docs/guias/multitenancy-setup).
+
+| Peça | Classe | Papel |
+|---|---|---|
+| Contexto | `ArchbaseTenantContext` (no `archbase-domain-driven-design-spec`) | Tenant e empresa da thread atual |
+| Interceptor | `ArchbaseTenantRequestInterceptor` | Lê `X-TENANT-ID` / `X-COMPANY-ID` da requisição para o contexto |
+| Resolvedor do Hibernate | `ArchbaseCurrentTenantIdentifierResolverImpl` | Diz ao Hibernate qual é o tenant quando a sessão abre |
+| Aspecto de empresa | `ArchbaseTenantServiceAspect` | Liga o filtro `companyFilter` nas chamadas de repositório |
+| Tarefas assíncronas | `ArchbaseTenantAwareTaskDecorator`, `ArchbaseTenantAwareAsyncConfigurer` | Levam o contexto para a thread do `@Async` |
+| Tenant padrão | `TenantProperties` | `archbase.app.tenant.default.id` |
 
 ## Instalação
+
+O `archbase-starter` já traz tudo (`archbase-starter-core` + `archbase-starter-security` +
+`archbase-starter-multitenancy`). Para só a parte de tenant:
 
 ```xml
 <dependency>
     <groupId>br.com.archbase</groupId>
-    <artifactId>archbase-multitenancy</artifactId>
-    <version>${archbase.version}</version>
+    <artifactId>archbase-starter-multitenancy</artifactId>
+    <version>3.5.0</version>
 </dependency>
 ```
 
-## Configuração
+## Como as peças entram no contexto
 
-```yaml
-archbase:
-  multitenancy:
-    enabled: true
-    scan-packages: com.minhaempresa.minhaapp  # Pacote para escanear entidades
-    resolver:
-      type: header  # header, query, or subdomain
-      header-name: X-Tenant-Id
-      query-param-name: tenantId
-      subdomain-domain: minhaempresa.com.br
-```
+O módulo não tem auto-configuração própria; quem o registra são os starters:
 
-## Estratégias de Resolução de Tenant
+| Peças | Registradas por |
+|---|---|
+| Resolvedor, aspecto de empresa, `TenantProperties` | Varredura de `br.com.archbase.multitenancy`, feita pelo `archbase-starter-multitenancy` e também pelo `archbase-starter-core`. As duas juntas não duplicam beans |
+| Interceptor, decorator de tarefa (`tenantAwareTaskDecorator`), `ArchbaseTenantAwareAsyncConfigurer` | `ArchbaseMultitenancyAutoConfiguration`, do `archbase-starter-multitenancy`, com `archbase.multitenancy.enabled` (padrão `true`) |
 
-### 1. Por Header (Recomendado)
+O `archbase-starter-multitenancy` funciona sozinho desde a 3.5.0. `archbase.multitenancy.enabled=false` desliga o
+starter; com o `archbase-starter-core` presente, o resolvedor e o aspecto continuam ativos pela varredura dele.
 
-```yaml
-archbase:
-  multitenancy:
-    resolver:
-      type: header
-      header-name: X-Tenant-Id
-```
+Não existem `archbase.multitenancy.scan-packages`, `archbase.multitenancy.resolver.*`, `@EnableMultiTenancy`,
+`TenantResolver` nem `TenantRepository`.
 
-**Uso:**
-```bash
-curl -H "X-Tenant-Id: tenant-123" http://localhost:8080/api/pedidos
-```
+## Contexto
 
-### 2. Por Query Parameter
+`br.com.archbase.ddd.context.ArchbaseTenantContext` guarda dois valores por thread, em `InheritableThreadLocal`:
 
-```yaml
-archbase:
-  multitenancy:
-    resolver:
-      type: query
-      query-param-name: tenantId
-```
+| Método | |
+|---|---|
+| `setTenantId(String)`, `getTenantId()` | Tenant |
+| `setCompanyId(String)`, `getCompanyId()` | Empresa |
+| `clear()` | Remove os dois |
 
-**Uso:**
-```bash
-curl http://localhost:8080/api/pedidos?tenantId=tenant-123
-```
+Constantes: `X_TENANT_ID` (`"X-TENANT-ID"`), `X_COMPANY_ID` (`"X-COMPANY-ID"`) e `COMPANY_DISCARDED_ATTRIBUTE`.
 
-### 3. Por Subdomínio
+## Isolamento por tenant
 
-```yaml
-archbase:
-  multitenancy:
-    resolver:
-      type: subdomain
-      subdomain-domain: minhaempresa.com.br
-```
-
-**Uso:**
-```bash
-curl http://tenant-123.minhaempresa.com.br/api/pedidos
-```
-
-## Entidades Multi-Tenant
-
-### TenantPersistenceEntityBase
-
-Use a base específica para entidades multi-tenant:
+Entidades que estendem `TenantPersistenceEntityBase` herdam a coluna `TENANT_ID` (até 40 caracteres) com `@TenantId`
+(`org.hibernate.annotations`). O Hibernate preenche a coluna ao inserir e acrescenta `TENANT_ID = ?` às consultas
+dessas entidades — JPQL, Criteria, `Specification`, QueryDSL e RSQL. SQL nativo não recebe o filtro.
 
 ```java
 @Entity
-@DomainEntity
-@Table(name = "clientes")
-public class Cliente extends TenantPersistenceEntityBase<Cliente, UUID> {
-
-    private String nome;
-    private String email;
-
-    // Tenant ID é adicionado automaticamente
+@Table(name = "CLIENTE")
+public class Cliente extends TenantPersistenceEntityBase {
+    // id String (UUID gerado no construtor), colunas de auditoria e TENANT_ID herdados
 }
 ```
 
-O framework adiciona automaticamente:
-- Coluna `tenant_id` na tabela
-- Filtro `WHERE tenant_id = ?` em todas as queries
-- Validação de tenant nas operações
+Entidades que estendem `PersistenceEntityBase` não são isoladas.
 
-### Repositório Tenant-Aware
+O resolvedor se registra no Hibernate pela propriedade `hibernate.tenant_identifier_resolver`, via
+`HibernatePropertiesCustomizer` do Spring Boot. Não é preciso configurar `spring.jpa.properties.hibernate.*`.
+
+### Quando o tenant é lido
+
+![Tenant: da requisição à sessão do Hibernate](/img/tenant-resolution.svg)
+
+O Hibernate pergunta o tenant ao resolvedor **quando a sessão abre**, e a sessão fica com ele até fechar. Mudar
+`ArchbaseTenantContext` depois disso não muda a sessão. A sessão já está aberta:
+
+- dentro de um método `@Transactional` (abre na entrada);
+- durante toda a requisição, com `spring.jpa.open-in-view=true` (padrão do Spring Boot): o `EntityManager` da
+  requisição é criado antes do controller e reaproveitado pelas transações, inclusive `REQUIRES_NEW`.
+
+Código que escolhe o tenant no meio do caminho (login, troca de token, job que percorre tenants) precisa abrir a
+sessão **depois** de pôr o tenant no contexto. Veja
+[Configuração multi-tenancy](/docs/guias/multitenancy-setup#quando-o-tenant-é-fixado).
+
+### Sem tenant no contexto
+
+O resolvedor decide nesta ordem:
+
+1. Há tenant no `ArchbaseTenantContext`: usa-o.
+2. `archbase.app.tenant.fail-on-missing=true`: lança `IllegalStateException` e a operação não acontece.
+3. `archbase.app.tenant.default.id` configurado: usa-o.
+4. Nada configurado: usa `archbase` e registra WARN.
+
+O padrão (`fail-on-missing=false`) faz uma operação sem tenant ler e gravar no tenant padrão, sem erro. É
+conveniente para tarefas de sistema e perigoso em requisição de usuário. O Control Plane exige `true`.
+
+## Isolamento por empresa
+
+Opcional, dentro do tenant. Entidades que estendem `CompanyPersistenceEntityBase` têm `TENANT_ID` (com `@TenantId`)
+e `COMPANY_ID`, e declaram o filtro Hibernate `companyFilter` (`COMPANY_ID = :companyId`).
+
+- **Gravação**: o `CompanyEntityListener` grava a empresa do contexto em `companyId` **na criação** (sem empresa no
+  contexto, mantém a que a entidade trouxer). Na atualização só preenche um registro que ainda não tem empresa; na
+  remoção não mexe. A empresa de um registro é a da criação.
+- **Leitura**: o `ArchbaseTenantServiceAspect` envolve todo método público de `Repository`. Se há empresa no
+  contexto, liga o `companyFilter` na sessão com esse valor.
+
+O filtro não é desligado ao fim da chamada: vale para o resto da sessão, inclusive JPQL direto pelo `EntityManager`.
+Se nenhuma entidade estende `CompanyPersistenceEntityBase`, o filtro não existe e a empresa do contexto é ignorada
+(log em DEBUG). Sem empresa no contexto, o filtro não é ligado e a consulta vê todas as empresas do tenant.
+
+## Requisição HTTP
+
+`ArchbaseTenantRequestInterceptor`, registrado pelo `archbase-starter-multitenancy`:
+
+- **`preHandle`**: lê `X-TENANT-ID` e `X-COMPANY-ID` do cabeçalho; se o cabeçalho estiver vazio e
+  `archbase.app.tenant.accept-query-param=true`, da query string (`?X-TENANT-ID=...`). Valor vazio não altera o
+  contexto.
+- A empresa **não** é posta no contexto se o filtro de segurança marcou a requisição com
+  `COMPANY_DISCARDED_ATTRIBUTE` (`archbase.company.discarded`).
+- **`afterCompletion`**: `ArchbaseTenantContext.clear()`, também quando o controller lança exceção.
+
+O interceptor não aplica o tenant padrão: sem cabeçalho, o contexto fica vazio e quem decide é o resolvedor.
+`X-COMPANY-ID` é a empresa, nunca um substituto do tenant.
+
+Tenant em query string vai parar em access log, histórico do navegador e `Referer`. Em produção, prefira
+`archbase.app.tenant.accept-query-param=false`.
+
+### Com o `archbase-security`
+
+O `ArchbaseJwtAuthenticationFilter` é um filtro servlet: roda antes de qualquer interceptor (e, portanto, antes do
+open-in-view) e trata o tenant primeiro:
+
+- lê os mesmos cabeçalhos, obedecendo a mesma `accept-query-param`;
+- sem `X-TENANT-ID`, põe no contexto o `archbase.app.tenant.default.id`, se houver;
+- com token autenticado que traz tenant (claim do JWT, linha do token de API ou token externo), o tenant do token
+  vence: `X-TENANT-ID` diferente é recusado com 403;
+- com `archbase.security.company.validation` (`off` | `warn` | `enforce`, padrão `off`), confere o `X-COMPANY-ID`
+  contra o usuário. Exige um bean `ArchbaseCompanyAccessResolver`, porque o vínculo usuário–empresa é da aplicação.
+  Em `enforce`, empresa não permitida é `403 COMPANY_NOT_ALLOWED`, e em requisição anônima a empresa é descartada e
+  marcada com `COMPANY_DISCARDED_ATTRIBUTE`. Em `warn`, só registra.
+
+Sem o `archbase-security`, quem põe o tenant é só o interceptor, e o framework não fixa a ordem dele em relação ao
+interceptor do open-in-view. Nesse cenário, desligue `spring.jpa.open-in-view` ou confira que o tenant chega à
+consulta.
+
+## Tarefas assíncronas
+
+O `ArchbaseTenantAwareTaskDecorator` captura, na thread que submete a tarefa, o tenant, a empresa e — com
+`archbase.multitenancy.async.propagate-security-context=true` (padrão) — o `SecurityContext`. Instala-os na thread que
+executa e, no fim, **restaura** o que a thread tinha antes (ou limpa, se não tinha nada).
+
+| Executor | Usa o decorator? |
+|---|---|
+| Fallback do `@Async` (`SimpleAsyncTaskExecutor`, uma thread por tarefa) — o caso do `archbase-starter`, que tem dois `TaskExecutor` e nenhum chamado `taskExecutor` | Sim, pelo `ArchbaseTenantAwareAsyncConfigurer` |
+| `threadPoolTaskExecutor` do `archbase-starter-core` (criado só se não houver outro `TaskExecutor`) | Sim, se houver um único `TaskDecorator` |
+| `applicationTaskExecutor` do Spring Boot | Sim: o Boot aplica o `TaskDecorator` do contexto |
+| `TaskExecutor` ou `AsyncConfigurer` declarado pela aplicação | **Não**, a menos que a aplicação o ponha |
 
 ```java
-@DomainRepository
-public interface ClienteRepository extends TenantRepository<Cliente, UUID, Long> {
-    // Queries automaticamente filtradas por tenant
-    // Não é necessário adicionar WHERE tenantId = ?
+@Bean
+ThreadPoolTaskExecutor relatoriosExecutor() {
+    ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+    executor.setCorePoolSize(4);
+    executor.setThreadNamePrefix("relatorio-");
+    executor.setTaskDecorator(new ArchbaseTenantAwareTaskDecorator(true));   // true = leva o SecurityContext
+    executor.initialize();
+    return executor;
 }
 ```
 
-## Contexto de Tenant
-
-### Obter Tenant Atual
-
-```java
-@Service
-public class ClienteService {
-
-    public Cliente criar(ClienteRequest request) {
-        // Obter tenant do contexto
-        String tenantId = ArchbaseTenantContext.getTenantId();
-
-        Cliente cliente = new Cliente();
-        cliente.setNome(request.getNome());
-        cliente.setEmail(request.getEmail());
-
-        // Tenant é definido automaticamente antes de salvar
-        return clienteRepository.save(cliente);
-    }
-}
-```
-
-### Modificar Contexto de Tenant
-
-```java
-@Component
-public class TenantMigrationService {
-
-    public void migrarDados(String tenantOrigem, String tenantDestino) {
-        ArchbaseTenantContext.setTenantId(tenantOrigem);
-
-        List<Cliente> clientes = clienteRepository.findAll();
-
-        ArchbaseTenantContext.setTenantId(tenantDestino);
-
-        clientes.forEach(clienteRepository::save);
-    }
-}
-```
-
-## Tasks Assíncronas
-
-Para tasks assíncronas, use o decorator para propagar o contexto:
-
-```java
-@Configuration
-@EnableAsync
-public class AsyncConfig {
-
-    @Bean(name = "taskExecutor")
-    public Executor taskExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(5);
-        executor.setMaxPoolSize(10);
-        executor.setQueueCapacity(100);
-        executor.setThreadNamePrefix("async-");
-        executor.initialize();
-        return executor;
-    }
-
-    @Bean
-    public AsyncTaskDecorator asyncTenantDecorator() {
-        return new TenantAwareAsyncDecorator();
-    }
-}
-```
-
-## Row-Level Security
-
-Para segurança adicional no banco de dados:
-
-```sql
--- PostgreSQL
-CREATE POLICY tenant_isolation_policy ON clientes
-FOR ALL
-USING (tenant_id = current_setting('app.current_tenant')::uuid);
-```
-
-## Testes Multi-Tenant
-
-```java
-@SpringBootTest
-class MultiTenantTest {
-
-    @Autowired
-    private ClienteRepository clienteRepository;
-
-    @Test
-    void deveIsolarDadosPorTenant() {
-        // Tenant 1
-        ArchbaseTenantContext.setTenantId("tenant-1");
-        clienteRepository.save(new Cliente("João"));
-
-        // Tenant 2
-        ArchbaseTenantContext.setTenantId("tenant-2");
-        clienteRepository.save(new Cliente("Maria"));
-
-        // Verificar isolamento
-        ArchbaseTenantContext.setTenantId("tenant-1");
-        List<Cliente> clientesTenant1 = clienteRepository.findAll();
-        assertThat(clientesTenant1).hasSize(1);
-        assertThat(clientesTenant1.get(0).getNome()).isEqualTo("João");
-
-        ArchbaseTenantContext.setTenantId("tenant-2");
-        List<Cliente> clientesTenant2 = clienteRepository.findAll();
-        assertThat(clientesTenant2).hasSize(1);
-        assertThat(clientesTenant2.get(0).getNome()).isEqualTo("Maria");
-    }
-}
-```
-
----
-
-## Interceptadores e Headers
-
-### ArchbaseTenantRequestInterceptor
-
-Interceptador Spring MVC que extrai o tenant de cada requisição:
-
-```java
-@Component
-public class ArchbaseTenantRequestInterceptor implements HandlerInterceptor {
-
-    @Override
-    public boolean preHandle(HttpServletRequest request,
-                           HttpServletResponse response,
-                           Object handler) {
-
-        // Tenta obter do header X-TENANT-ID
-        String tenantId = request.getHeader("X-Tenant-Id");
-
-        if (tenantId == null) {
-            // Tenta obter do header X-COMPANY-ID
-            tenantId = request.getHeader("X-Company-Id");
-        }
-
-        if (tenantId != null) {
-            ArchbaseTenantContext.setTenantId(tenantId);
-        }
-
-        return true;
-    }
-
-    @Override
-    public void afterCompletion(HttpServletRequest request,
-                              HttpServletResponse response,
-                              Object handler,
-                              Exception ex) {
-        // Limpa o contexto após a requisição
-        ArchbaseTenantContext.clear();
-    }
-}
-```
-
-### Headers Suportados
-
-| Header | Descrição | Prioridade |
-|--------|-----------|------------|
-| `X-Tenant-Id` | Identificador do tenant | 1ª |
-| `X-Company-Id` | Identificador da empresa (alternativa) | 2ª |
-
-**Exemplo de requisição:**
-
-```http
-GET /api/pedidos HTTP/1.1
-Host: api.example.com
-X-Tenant-Id: tenant-123
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-```
-
-Ou com company:
-
-```http
-GET /api/pedidos HTTP/1.1
-Host: api.example.com
-X-Company-Id: company-456
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-```
-
----
-
-## Propagação de Contexto
-
-### ArchbaseTenantServiceAspect
-
-Aspect AOP para propagação de contexto em chamadas de serviço:
-
-```java
-@Aspect
-@Component
-public class ArchbaseTenantServiceAspect {
-
-    @Around("@annotation(TenantAware)")
-    public Object propagateTenantContext(ProceedingJoinPoint joinPoint) throws Throwable {
-
-        String tenantId = ArchbaseTenantContext.getTenantId();
-
-        try {
-            // Executa o método com contexto de tenant
-            return joinPoint.proceed();
-        } finally {
-            // Garante que o contexto seja mantido
-            if (tenantId != null) {
-                ArchbaseTenantContext.setTenantId(tenantId);
-            }
-        }
-    }
-}
-```
-
-**Uso com anotação customizada:**
-
-```java
-@TenantAware
-public void processarDados(Dados dados) {
-    // O contexto de tenant é automaticamente propagado
-}
-```
-
-### ArchbaseTenantAwareTaskDecorator
-
-Decorator para propagação de contexto em tarefas assíncronas:
-
-```java
-@Configuration
-@EnableAsync
-public class AsyncConfig {
-
-    @Bean(name = "taskExecutor")
-    public Executor taskExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(5);
-        executor.setMaxPoolSize(10);
-        executor.setQueueCapacity(100);
-        executor.setThreadNamePrefix("async-");
-        executor.initialize();
-
-        // Configura decorator para propagar contexto
-        executor.setTaskDecorator(new ArchbaseTenantAwareTaskDecorator());
-
-        return executor;
-    }
-}
-```
-
-**Uso em métodos assíncronos:**
-
-```java
-@Service
-public class PedidoService {
-
-    @Async("taskExecutor")
-    public void processarPedidoAsync(UUID pedidoId) {
-        // Contexto de tenant é propagado automaticamente
-        String tenantId = ArchbaseTenantContext.getTenantId();
-        // Processa pedido...
-    }
-}
-```
-
----
-
-## Integração com Hibernate
-
-### ArchbaseCurrentTenantIdentifierResolverImpl
-
-Resolvedor Hibernate para identificação de tenant:
-
-```java
-@Component
-public class ArchbaseCurrentTenantIdentifierResolverImpl
-        implements CurrentTenantIdentifierResolver<String> {
-
-    @Override
-    public String resolveCurrentTenantIdentifier() {
-        return ArchbaseTenantContext.getTenantId();
-    }
-
-    @Override
-    public boolean validateExistingCurrentSessions() {
-        return true;
-    }
-}
-```
-
-**Configuração do Hibernate:**
-
-```yaml
-spring:
-  jpa:
-    properties:
-      hibernate:
-        multiTenancy: SCHEMA  # ou DATABASE
-        tenant_identifier_resolver: archbaseCurrentTenantIdentifierResolverImpl
-```
-
----
-
-## Solução de Problemas
-
-### Tenant Não Definido
-
-```java
-@ControllerAdvice
-public class TenantNotFoundAdvice {
-
-    @ExceptionHandler(TenantNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleTenantNotFound() {
-        return ResponseEntity
-            .status(HttpStatus.BAD_REQUEST)
-            .body(new ErrorResponse("TENANT_NOT_FOUND", "Tenant não informado"));
-    }
-}
-```
-
-### Cross-Tenant Data Leakage
-
-Sempre use `TenantPersistenceEntityBase` e `TenantRepository` para garantir isolamento:
-
-```java
-// ✅ CORRETO - Filtragem automática
-public class Cliente extends TenantPersistenceEntityBase<Cliente, UUID> { }
-
-// ❏ INCORRETO - Sem isolamento
-public class Cliente extends PersistenceEntityBase<Cliente, UUID> { }
-```
-
-## Próximos Passos
-
-- [Guias: Multi-tenancy Setup](/docs/guias/multitenancy-setup) - Guia completo
-- [archbase-starter](/docs/modulos/starter) - Inclui multi-tenancy
+A thread da tarefa abre a própria sessão do Hibernate, já com o tenant copiado.
+
+A `AsyncConfig` do módulo (executor de 7 a 42 threads) está deprecada e nunca entrou no contexto com o
+`archbase-starter`.
+
+## Propriedades
+
+| Propriedade | Padrão | O que faz |
+|---|---|---|
+| `archbase.multitenancy.enabled` | `true` | Liga o `archbase-starter-multitenancy` (varredura, interceptor, decorator, configurer do `@Async`) |
+| `archbase.multitenancy.async.propagate-security-context` | `true` | Propaga o usuário autenticado para o `@Async` |
+| `archbase.app.tenant.default.id` | — | Tenant usado sem tenant no contexto |
+| `archbase.app.tenant.fail-on-missing` | `false` | Recusa a operação sem tenant no contexto |
+| `archbase.app.tenant.accept-query-param` | `true` | Aceita `X-TENANT-ID`/`X-COMPANY-ID` na query string |
+| `archbase.security.company.validation` | `off` | Do `archbase-security`; ver acima |
+
+Os padrões de `fail-on-missing` e `accept-query-param` preservam o comportamento antigo; o endurecimento recomendado
+está no guia de segurança do framework (`deployment/security-hardening.md`).
+
+## Row-level security
+
+O Archbase não cria políticas de RLS no banco nem as usa: o isolamento é o `@TenantId`, aplicado pelo Hibernate. O
+pacote `br.com.archbase.query.rls.support` do `archbase-query` (`@DynamicFilter`, `RowLevelSecurityFilter`) existe mas
+não é registrado nem chamado. Uma política de RLS no PostgreSQL é uma camada a mais que a aplicação pode montar por
+conta própria; o framework não define a variável de sessão que ela leria.
+
+## Solução de problemas
+
+| Sintoma | Causa provável |
+|---|---|
+| Dados de outro tenant, ou gravação no tenant `archbase` | Sem tenant no contexto quando a sessão abriu; resolvedor caiu no padrão. Ligue `fail-on-missing=true` para virar erro |
+| `IllegalStateException: Nenhum tenant no contexto e ... fail-on-missing=true` | Operação sem tenant (job, listener, `@Async` em executor sem decorator) |
+| Troquei o tenant no serviço e a consulta continua no anterior | A sessão já estava aberta (`@Transactional` ou open-in-view) |
+| 403 com `X-TENANT-ID` | O token traz outro tenant; o do token vence |
+| Empresa ignorada | Nenhuma entidade estende `CompanyPersistenceEntityBase`, ou a empresa foi descartada pela validação de empresa |
+| `@Async` sem tenant | Executor próprio sem `ArchbaseTenantAwareTaskDecorator` |
+
+## Próximos passos
+
+- [Configuração multi-tenancy](/docs/guias/multitenancy-setup)
+- [Segurança](/docs/modulos/security)
+- [Starters](/docs/modulos/starter)

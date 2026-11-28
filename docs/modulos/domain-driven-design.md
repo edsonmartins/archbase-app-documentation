@@ -5,605 +5,329 @@ sidebar_position: 2
 
 # archbase-domain-driven-design
 
-O módulo **archbase-domain-driven-design** fornece as classes base para implementar Domain-Driven Design em Java.
+Dois módulos formam a base de DDD do Archbase:
+
+| Módulo | O que traz |
+|---|---|
+| `archbase-domain-driven-design-spec` | Bases de entidade JPA (`PersistenceEntityBase`, `TenantPersistenceEntityBase`, `CompanyPersistenceEntityBase`), contratos de domínio (`AggregateRoot`, `Entity`, `Repository`, `ValueObject`, `Association`), a especificação em memória (`ArchbaseSpecification`), identificadores tipados, anotações de estereótipo e o `ArchbaseTenantContext`. É só biblioteca: sem auto-configuração, bean nem propriedade |
+| `archbase-domain-driven-design` | Implementação JPA: interfaces e classe base de repositório (QueryDSL, RSQL, Envers), tradução de especificações para consulta, serviços e controllers REST genéricos, repositório JDBC, módulo Jackson de identificadores e um publicador de eventos simples. Também sem auto-configuração própria |
+
+Quem põe o repositório base em uso é o `archbase-starter-core` (veja [Starters](/docs/modulos/starter)).
 
 ## Instalação
+
+Normalmente os dois chegam pelo `archbase-starter-core` (ou pelo `archbase-starter`). Para declarar direto:
 
 ```xml
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-domain-driven-design</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
-## Classes Base
+O `archbase-domain-driven-design` já traz o `-spec`, o `archbase-query` (RSQL) e o `archbase-error-handling`. Ele
+também traz `spring-boot-starter-data-jdbc` em escopo `compile`, o que liga a auto-configuração do Spring Data JDBC
+em toda aplicação que o usa.
 
-### PersistenceEntityBase
+## Bases de entidade JPA
 
-Base para entidades que precisam ser persistidas:
+Pacote `br.com.archbase.ddd.domain.base`. Todas são `@MappedSuperclass` **não genéricas**, com id `String`
+(UUID gerado no construtor), `version = 1` e `createEntityDate = now()` no construtor.
+
+| Classe | Colunas | Isolamento |
+|---|---|---|
+| `PersistenceEntityBase` | `ID`, `CODIGO`, `VERSAO` (`@Version`), `DH_CRIACAO`, `USUARIO_CRIOU`, `DH_ATUALIZACAO`, `ULTIMO_USUARIO_ALTEROU` | nenhum |
+| `TenantPersistenceEntityBase` (estende a anterior) | as mesmas + `TENANT_ID` (`@TenantId`, 40) | por tenant |
+| `CompanyPersistenceEntityBase` (**não** estende as anteriores) | `ID`, `CODE`, `VERSION`, `CREATION_DATE`, `CREATED_BY`, `UPDATE_DATE`, `LAST_MODIFIED_BY`, `TENANT_ID` (`@TenantId`), `COMPANY_ID` | por tenant e empresa |
 
 ```java
+import br.com.archbase.ddd.domain.base.TenantPersistenceEntityBase;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
+
 @Entity
-@DomainEntity
-public class Cliente extends PersistenceEntityBase<Cliente, UUID> {
+@Table(name = "PEDIDO")
+public class Pedido extends TenantPersistenceEntityBase {
 
-    private String nome;
-    private String email;
-
-    // getters e setters
+    @Column(name = "NUMERO")
+    private String numero;
 }
 ```
 
-**Parâmetros de Tipo:**
-- `T` - O tipo da própria entidade (para métodos fluentes)
-- `ID` - O tipo do identificador (UUID, Long, String, etc.)
+O que acontece de fato com as colunas de auditoria:
 
-**Métodos Disponíveis:**
+- `USUARIO_CRIOU` (`@CreatedBy`) e `ULTIMO_USUARIO_ALTEROU` (`@LastModifiedBy`) são preenchidas pelo
+  `AuditingEntityListener`, o que exige `@EnableJpaAuditing` e um `AuditorAware` — o `archbase-starter-core` liga os
+  dois.
+- `DH_CRIACAO` recebe `now()` no construtor, não por auditoria. `DH_ATUALIZACAO` **nunca** é preenchida
+  automaticamente.
+- `CompanyPersistenceEntityBase` não tem o `AuditingEntityListener`: usuário de criação e de alteração não são
+  preenchidos.
+- `PersistenceEntityBase` não declara `equals`/`hashCode` nem `validate()`.
 
-| Método | Descrição |
-|--------|-----------|
-| `getId()` | Retorna o ID da entidade |
-| `getVersion()` | Retorna a versão para optimistic locking |
-| `getCreatedAt()` | Retorna a data de criação |
-| `getUpdatedAt()` | Retorna a data de atualização |
-| `validate()` | Valida a entidade (sobrescrever nas subclasses) |
-| `equals()` | Baseado no ID |
-| `hashCode()` | Baseado no ID |
+### Empresa
 
-### AggregateRoot
+`CompanyPersistenceEntityBase` declara o filtro Hibernate `companyFilter` (`COMPANY_ID = :companyId`) e o
+`CompanyEntityListener`:
 
-Base para agregados que publicam eventos de domínio:
+- **criação** (`@PrePersist`): grava `ArchbaseTenantContext.getCompanyId()`; sem empresa no contexto, mantém a que a
+  entidade trouxer;
+- **atualização** (`@PreUpdate`): só preenche a empresa de um registro que ainda não tem; nunca troca a existente;
+- **remoção**: não mexe.
 
-```java
-@Entity
-@DomainEntity
-public class Pedido extends AggregateRoot<Pedido, UUID> {
+Quem liga o filtro nas consultas é o `ArchbaseTenantServiceAspect` do
+[archbase-multitenancy](/docs/modulos/multitenancy#isolamento-por-empresa).
 
-    public void confirmar() {
-        // Lógica de negócio
-        this.status = StatusPedido.CONFIRMADO;
+## Contratos de domínio
 
-        // Publicar evento
-        registerEvent(new PedidoConfirmadoEvent(this.getId()));
-    }
-}
-```
+Pacote `br.com.archbase.ddd.domain.contracts`:
 
-**Métodos Adicionais:**
+| Tipo | Papel |
+|---|---|
+| `Identifier` | Marcador (`Serializable`) para identificadores |
+| `Identifiable<ID>` | `ID getId()` |
+| `Entity<T, ID>` | Entidade que pertence ao agregado `T` |
+| `AggregateRoot<T, ID extends Identifier>` | Raiz de agregado (interface, sem métodos próprios) |
+| `ValueObject` | Marcador (`Serializable`) |
+| `Association<T, ID>` | Referência a outro agregado pelo id: `forId`, `forAggregate`, `pointsTo` |
+| `ValidationResult` / `ValidationError` | Resultado de validação (`isValid`, `getErrors`) |
+| `Event`, `EventPublisher`, `EventHandler` | Contratos de evento (`Event.getEventDate()`) |
+| `Repository<T, ID, N>` | Repositório Spring Data com especificações e filtro textual (abaixo) |
 
-| Método | Descrição |
-|--------|-----------|
-| `registerEvent(Event)` | Registra um evento de domínio |
-| `getEvents()` | Retorna todos os eventos registrados |
-| `clearEvents()` | Limpa os eventos após publicação |
-
-### Repository
-
-Interface base para repositórios:
+`AggregateRoot` **não** registra nem publica eventos: não existem `registerEvent`, `getEvents` ou `clearEvents`.
 
 ```java
-@DomainRepository
-public interface ClienteRepository extends Repository<Cliente, UUID, Long> {
-    // Métodos CRUD automáticos disponíveis
-}
-```
+import br.com.archbase.ddd.domain.contracts.AggregateRoot;
+import br.com.archbase.ddd.domain.contracts.Association;
+import br.com.archbase.ddd.domain.contracts.Identifier;
 
-**Parâmetros de Tipo:**
-- `T` - Tipo da entidade
-- `ID` - Tipo do identificador
-- `N` - Tipo numérico para versão
+import java.util.UUID;
 
-**Métodos CRUD Básicos:**
+public record PedidoId(UUID value) implements Identifier { }
 
-```java
-T save(T entity);
-List<T> saveAll(List<T> entities);
-Optional<T> findById(ID id);
-List<T> findAll();
-Page<T> findAll(Pageable pageable);
-void deleteById(ID id);
-boolean existsById(ID id);
-long count();
-
-// Queries com Specification
-List<T> findAll(ArchbaseSpecification<T> specification);
-Page<T> findAll(ArchbaseSpecification<T> specification, Pageable pageable);
-Optional<T> findOne(ArchbaseSpecification<T> specification);
-```
-
-### Métodos Avançados de Repository
-
-O `Repository` oferece métodos adicionais para queries mais flexíveis:
-
-```java
-@DomainRepository
-public interface ProdutoRepository extends Repository<Produto, UUID, Long> {
-
-    // Busca com especificação - retorna lista
-    List<Produto> matching(ArchbaseSpecification<Produto> specification);
-
-    // Conta registros que correspondem à especificação
-    long howMany(ArchbaseSpecification<Produto> specification);
-
-    // Verifica se existe algum registro com a especificação
-    boolean containsAny(ArchbaseSpecification<Produto> specification);
-
-    // Busca com filtro textual (RSQL) e paginação
-    Page<Produto> findAll(String filter, Pageable pageable);
-}
-```
-
-**Exemplos de Uso:**
-
-```java
-@Service
-public class ProdutoService {
-
-    private final ProdutoRepository repository;
-
-    // Contar produtos ativos
-    public long contarAtivos() {
-        return repository.howMany(
-            new EqualSpecification<>("ativo", true)
-        );
-    }
-
-    // Verificar se existe produto em promoção
-    public boolean existePromocao() {
-        return repository.containsAny(
-            new EqualSpecification<>("emPromocao", true)
-        );
-    }
-
-    // Buscar com filtro textual (RSQL)
-    public Page<Produto> buscar(String filtro, Pageable pageable) {
-        return repository.findAll(filtro, pageable);
-    }
-
-    // Buscar com especificação
-    public List<Produto> encontrarEmEstoque() {
-        return repository.matching(
-            new GreaterThanSpecification<>("estoque", 0)
-        );
-    }
-}
-```
-
----
-
-## Anotações
-
-### Referência Completa de Anotações
-
-| Anotação | Propósito | Pacote |
-|----------|-----------|---------|
-| `@DomainEntity` | Marca uma classe como entidade de domínio | `br.com.archbase.ddd.domain.annotations` |
-| `@DomainRepository` | Marca uma interface como repositório | `br.com.archbase.ddd.domain.annotations` |
-| `@DomainAggregateRoot` | Marca um agregado (raiz de agregado) | `br.com.archbase.ddd.domain.annotations` |
-| `@DomainValueObject` | Marca um value object | `br.com.archbase.ddd.domain.annotations` |
-| `@DomainIdentifier` | Marca um identificador customizado | `br.com.archbase.ddd.domain.annotations` |
-| `@DomainService` | Marca um serviço de domínio | `br.com.archbase.ddd.domain.annotations` |
-| `@DomainEvent` | Marca um evento de domínio | `br.com.archbase.ddd.domain.annotations` |
-| `@DomainCommand` | Marca um comando CQRS | `br.com.archbase.ddd.domain.annotations` |
-| `@DomainQuery` | Marca uma query CQRS | `br.com.archbase.ddd.domain.annotations` |
-| `@DomainTransient` | Marca campos transientes (não persistidos) | `br.com.archbase.ddd.domain.annotations` |
-| `@PersistenceDomainEntity` | Variante para persistência | `br.com.archbase.ddd.persistence.annotations` |
-| `@PersistenceDomainValueObject` | Value object para persistência | `br.com.archbase.ddd.persistence.annotations` |
-| `@PersistenceField` | Configuração de campo de persistência | `br.com.archbase.ddd.persistence.annotations` |
-| `@RequestBodyDTO` | Marca DTOs de request | `br.com.archbase.ddd.dto.annotations` |
-| `@ResponseBodyDTO` | Marca DTOs de response | `br.com.archbase.ddd.dto.annotations` |
-| `@StorageField` | Para aspectos de armazenamento | `br.com.archbase.ddd.domain.aspect.annotations` |
-
-### @DomainEntity
-
-Marca uma classe como entidade de domínio:
-
-```java
-@Entity
-@DomainEntity
-public class Produto extends PersistenceEntityBase<Produto, UUID> {
-    // ...
-}
-```
-
-### @DomainAggregateRoot
-
-Marca um agregado (raiz de agregado) com eventos:
-
-```java
-@Entity
-@DomainAggregateRoot
-public class Pedido extends AggregateRoot<Pedido, UUID> {
-    // Gerencia invariantes dentro do agregado
-}
-```
-
-### @DomainValueObject
-
-Marca um value object:
-
-```java
-@DomainValueObject
-public class Email implements ValueObject {
-    private final String endereco;
-
-    public Email(String endereco) {
-        if (!isValid(email)) {
-            throw new IllegalArgumentException("E-mail inválido");
-        }
-        this.endereco = endereco;
-    }
-
-    // equals e hashCode baseados em valores
-}
-```
-
-### @DomainRepository
-
-Marca uma interface como repositório de domínio:
-
-```java
-@DomainRepository
-public interface ProdutoRepository extends Repository<Produto, UUID, Long> {
-    // ...
-}
-```
-
-### @HandlerScan
-
-Escanhea pacotes para handlers de CQRS:
-
-```java
-@Configuration
-@HandlerScan(basePackages = "com.minhaempresa")
-public class ApplicationConfig {
-}
-```
-
-## Validação
-
-### ValidationResult
-
-Resultado da validação de uma entidade:
-
-```java
-@Entity
-@DomainEntity
-public class Cliente extends PersistenceEntityBase<Cliente, UUID> {
+public class Pedido implements AggregateRoot<Pedido, PedidoId> {
+    private PedidoId id;
+    private Association<Cliente, ClienteId> cliente;   // outro agregado, referenciado pelo id
 
     @Override
-    public ValidationResult validate() {
-        ValidationResult result = new ValidationResult();
-
-        if (nome == null || nome.isBlank()) {
-            result.addError("nome", "Nome é obrigatório");
-        }
-
-        if (email == null || !email.matches(".+@.+\\..+")) {
-            result.addError("email", "E-mail inválido");
-        }
-
-        return result;
+    public PedidoId getId() {
+        return id;
     }
 }
 ```
 
-### Usando ValidationResult
+Para modelo de domínio sem JPA há duas classes abstratas, `DomainEntityBase<T>` e `DomainAggregatorBase<T>`, com id
+`Identifier` (`ArchbaseIdentifier` por padrão), campos de auditoria, `createdBy(SecurityUser)`,
+`modifiedBy(SecurityUser)` e `abstract ValidationResult validate()`. Elas exigem
+`T extends AggregateRoot<T, Identifier>`: o id do agregado é `Identifier`, não um identificador tipado.
+Identificadores tipados estão em [Identificadores tipados](/docs/modulos/identifier).
+
+## Repositório
+
+![Interfaces de repositório e o que cada uma acrescenta](/img/repository-hierarchy.svg)
+
+| Tipo | Papel |
+|---|---|
+| `Repository<T, ID, N>` (spec) | `PagingAndSortingRepository`, `CrudRepository`, `QuerydslPredicateExecutor`, `RevisionRepository` + `matching`, `howMany`, `containsAny`, `findAll(String filter, Pageable)`, `save(T...)` |
+| `ArchbaseCommonJpaRepository<T, ID, N>` | O anterior + `JpaSpecificationExecutor` e métodos QueryDSL. Use com as bases JPA acima |
+| `ArchbaseJpaRepository<T, ID, N>` | Mesma API, para agregados: `T extends AggregateRoot<T, ID>`, `ID extends Identifier` |
+| `CommonArchbaseJpaRepository<T, ID, N>` | Classe de implementação (estende `SimpleJpaRepository`) |
+
+`N` é o tipo do número de revisão do Envers. Os métodos de `RevisionRepository` só funcionam com a entidade anotada
+com `@Audited`.
 
 ```java
-public class ClienteService {
-
-    public Cliente criar(Cliente cliente) {
-        ValidationResult result = cliente.validate();
-
-        if (!result.isValid()) {
-            throw new ValidationException(result.getErrors());
-        }
-
-        return repository.save(cliente);
-    }
+public interface PedidoRepository extends ArchbaseCommonJpaRepository<Pedido, String, Long> {
 }
 ```
 
-## Specification
-
-Specificações para queries dinâmicas:
+O `archbase-starter-core` registra os repositórios dos pacotes listados em `archbase.app.jpa.repositories` com
+`repositoryBaseClass = CommonArchbaseJpaRepository`. Sem o starter, declare:
 
 ```java
-public class ClienteSpecification extends ArchbaseSpecification<Cliente> {
-
-    public static ArchbaseSpecification<Cliente> ativos() {
-        return new EqualSpecification<>("ativo", true);
-    }
-
-    public static ArchbaseSpecification<Cliente> porNome(String nome) {
-        return new LikeSpecification<>("nome", "%" + nome + "%");
-    }
-
-    public static ArchbaseSpecification<Cliente> porEmail(String email) {
-        return new EqualSpecification<>("email", email);
-    }
-}
+@EnableJpaRepositories(basePackages = "com.minhaempresa.repositorio",
+                       repositoryBaseClass = CommonArchbaseJpaRepository.class)
 ```
 
-**Usando Specifications:**
+Detalhes e exemplos: [Criando Repositories](/docs/guias/creating-repositories).
+
+### `findAll(String filter, Pageable)`
+
+O texto é lido primeiro como JSON `{"search": "...", "fields": "campo1,campo2"}`: o valor de `search` é procurado em
+cada campo listado, combinados com OU. Se nenhum campo aceitar o valor, lança `IllegalArgumentException`. Se o texto
+não for JSON, é tratado como RSQL.
+
+A forma JSON **não** passa pelas listas branca e negra do RSQL: o cliente escolhe os campos. Se o endpoint repassa o
+filtro do cliente e há campos que ele não pode consultar, use RSQL com as listas configuradas.
+
+## Especificações
+
+### Em memória
+
+`br.com.archbase.ddd.domain.specification.ArchbaseSpecification<T>` tem um só método, `isSatisfiedBy(T)`. Não é a
+`Specification` do Spring Data JPA.
+
+Para compor, implemente `AbstractArchbaseSpecification<T>` ou `ComposableArchbaseSpecification<T>` (interfaces com
+`and`, `or` e `not` padrão) ou use `Specifications.and/or/not`. `Specifications` também tem `isSatisfiedByAll`,
+`isSatisfiedBySome`, `findAllSatisfying` e `countAllSatisfying`.
 
 ```java
-@Service
-public class ClienteService {
+import br.com.archbase.ddd.domain.specification.AbstractArchbaseSpecification;
+import br.com.archbase.ddd.domain.specification.Specifications;
 
-    public List<Cliente> buscar(String nome, String email) {
-        ArchbaseSpecification<Cliente> spec = Specification.where(null);
-
-        if (nome != null) {
-            spec = spec.and(ClienteSpecification.porNome(nome));
-        }
-
-        if (email != null) {
-            spec = spec.and(ClienteSpecification.porEmail(email));
-        }
-
-        return repository.findAll(spec);
+public class ClienteAtivo implements AbstractArchbaseSpecification<Cliente> {
+    @Override
+    public boolean isSatisfiedBy(Cliente c) {
+        return c.isAtivo();
     }
 }
+
+List<Cliente> ativos = Specifications.findAllSatisfying(new ClienteAtivo().and(new ClienteVip()), clientes);
 ```
 
-### Specifications Avançadas
+### Traduzidas para consulta
 
-O framework oferece uma variedade de especificações para queries complexas:
+`br.com.archbase.ddd.domain.specification.basic` (no `archbase-domain-driven-design`) tem especificações por valor de
+campo. Elas funcionam em memória **e** em `matching`, `howMany` e `containsAny`, que as traduzem para Criteria JPA
+com o `TradutorPadrao`:
 
-| Specification | Descrição | Exemplo |
-|---------------|-----------|---------|
-| `EqualSpecification` | Igualdade | `new EqualSpecification<>("ativo", true)` |
-| `NotEqualSpecification` | Desigualdade | `new NotEqualSpecification<>("status", "CANCELADO")` |
-| `LikeSpecification` | Like (contém) | `new LikeSpecification<>("nome", "%João%")` |
-| `NotLikeSpecification` | Not Like | `new NotLikeSpecification<>("nome", "%Test%")` |
-| `GreaterThanSpecification` | Maior que | `new GreaterThanSpecification<>("valor", 100)` |
-| `GreaterThanOrEqualSpecification` | Maior ou igual | `new GreaterThanOrEqualSpecification<>("valor", 100)` |
-| `LessThanSpecification` | Menor que | `new LessThanSpecification<>("valor", 1000)` |
-| `LessThanOrEqualSpecification` | Menor ou igual | `new LessThanOrEqualSpecification<>("valor", 1000)` |
-| `BetweenSpecification` | Entre dois valores | `new BetweenSpecification<>("preco", 10, 100)` |
-| `InSpecification` | Em uma lista | `new InSpecification<>("status", List.of("ATIVO", "PENDENTE"))` |
-| `NotInSpecification` | Não está na lista | `new NotInSpecification<>("tipo", List.of("EXCLUIDO"))` |
-| `CompareToSpecification` | Comparação genérica | `new CompareToSpecification<>("data", comparator, value)` |
-| `AndArchbaseSpecification` | Combina com AND | `spec1.and(spec2)` |
-| `OrArchbaseSpecification` | Combina com OR | `spec1.or(spec2)` |
-| `NotArchbaseSpecification` | Negação | `ArchbaseSpecification.not(spec)` |
-| `ComposableArchbaseSpecification` | Para composição complexa | Especifique composição customizada |
+| Classe | Construtor | Em consulta |
+|---|---|---|
+| `EqualityArchbaseSpecification` | `(propriedade, valor)` | `=` |
+| `NotEqualityArchbaseSpecification` | `(propriedade, valor)` | `<>` |
+| `LikeArchbaseSpecification` | `(propriedade, String padrão)` | `like` (`%` e `_`) |
+| `NotLikeArchbaseSpecification` | `(propriedade, String padrão)` | `not like` |
+| `GreaterThanArchbaseSpecification` | `(propriedade, valor)` | `>` |
+| `GreaterThanOrEqualArchbaseSpecification` | `(propriedade, valor)` | `>=` |
+| `LessThanArchbaseSpecification` | `(propriedade, valor)` | `<` |
+| `LessThanOrEqualArchbaseSpecification` | `(propriedade, valor)` | `<=` |
+| `BetweenArchbaseSpecification` | `(propriedade, inferior, superior)` | `between` |
+| `InArchbaseSpecification` | `(propriedade, Collection<Object>)` | `in` |
+| `NotInArchbaseSpecification` | `(propriedade, Collection<Object>)` | `not in` |
 
-### Exemplos de Specifications Avançadas
+Os combinadores `and`, `or` e `not` também são traduzidos.
 
 ```java
-public class ProdutoSpecification extends ArchbaseSpecification<Produto> {
+import br.com.archbase.ddd.domain.specification.basic.EqualityArchbaseSpecification;
+import br.com.archbase.ddd.domain.specification.basic.GreaterThanOrEqualArchbaseSpecification;
+import br.com.archbase.ddd.domain.specification.basic.InArchbaseSpecification;
 
-    // Preço entre dois valores
-    public static ArchbaseSpecification<Produto> precoEntre(BigDecimal min, BigDecimal max) {
-        return new BetweenSpecification<>("preco", min, max);
-    }
+List<Cliente> recentes = repositorio.matching(
+        new EqualityArchbaseSpecification<Cliente>("status", Status.ATIVO)
+                .and(new GreaterThanOrEqualArchbaseSpecification<>("criadoEm", inicio)));
 
-    // Status em uma lista
-    public static ArchbaseSpecification<Produto> comStatus(List<String> status) {
-        return new InSpecification<>("status", status);
-    }
-
-    // Composição com AND
-    public static ArchbaseSpecification<Produto> ativosComPrecoMenorQue(BigDecimal valor) {
-        return new EqualSpecification<>("ativo", true)
-            .and(new LessThanSpecification<>("preco", valor));
-    }
-
-    // Composição com OR
-    public static ArchbaseSpecification<Produto> estoqueBaixo() {
-        return new LessThanSpecification<>("estoque", 10)
-            .or(new EqualSpecification<>("semEstoque", true));
-    }
-
-    // Composição complexa
-    public static ArchbaseSpecification<Produto> promocaoValida() {
-        return new EqualSpecification<>("emPromocao", true)
-            .and(new BetweenSpecification<>("dataInicio", hoje, dataFim))
-            .and(new GreaterThanSpecification<>("estoque", 0));
-    }
-}
+Long quantos = repositorio.howMany(
+        new InArchbaseSpecification<Cliente>("uf", List.<Object>of("SP", "PR")));
 ```
 
-## Value Objects
+Cuidados:
 
-Base para objetos de valor:
+- A propriedade é o nome de um atributo direto da entidade, sem navegação (`cliente.nome` não funciona).
+- Em memória, `Like`/`NotLike` seguem o `like` do banco: `%` casa qualquer sequência, `_` um caractere, o texto
+  precisa casar por inteiro, e valor `null` não casa com nenhum dos dois.
+- Uma especificação sua que só implementa `isSatisfiedBy` (como `ClienteAtivo` acima) não tem conversor: passada a
+  `matching`, lança `IllegalArgumentException`. Para usá-la em consulta, implemente também `JpaArchbaseSpecification`
+  (`toPredicate(root, query, cb)`), ou registre um `SpecificationConverter` num tradutor próprio
+  (`SpecificationTranslatorFactoryImpl.createWithAnnotatedConverters(pacote)`) e passe-o com
+  `CommonArchbaseJpaRepository.setTranslator` — método da classe de implementação, não da interface.
+- Para filtro vindo do cliente, prefira [RSQL](/docs/modulos/query-rsql); para filtro tipado no código, a
+  `Specification` do Spring Data ou QueryDSL.
 
-```java
-public class CPF extends BaseValueObject {
+## Serviços e controllers genéricos
 
-    private final String numero;
+Classes abstratas em `br.com.archbase.ddd.infraestructure.service` e `...infraestructure.resource`. O serviço recebe o
+repositório no construtor; o controller implementa `getService()`, `getRepository()`, `createConcretePage` e
+`createConcreteList`, e recebe `@RestController`/`@RequestMapping` na sua subclasse.
 
-    public CPF(String numero) {
-        if (!isValid(numero)) {
-            throw new IllegalArgumentException("CPF inválido");
-        }
-        this.numero = numero;
-    }
+| Serviço | Controller | Endpoints |
+|---|---|---|
+| `CommonArchbaseQueryService`, `SimpleArchbaseQueryService` | `CommonArchbaseQueryRestController`, `SimpleArchbaseQueryRestController` | `GET /{id}`, `POST /findByComplexId`, `GET /findAll?page&size[&sort]`, `GET /findAll?ids`, `GET /findWithFilter?filter&page&size`, `GET /findWithFilterAndSort`, `GET /count`, `GET /exists/{id}`, `POST /existsByComplexId` |
+| `CommonArchbaseService`, `SimpleArchbaseService`, `CommonArchbaseCommandService`, `SimpleArchbaseCommandService` | `CommonArchbaseRestController`, `SimpleArchbaseRestController`, `CommonArchbaseCommandRestController`, `SimpleArchbaseCommandRestController` | os de consulta + `POST/PUT /`, `POST/PUT /validate`, `POST/PUT /validateGroup`, `DELETE /` (id no corpo) |
 
-    // equals() e hashCode() baseados nos valores
-}
-```
+Não existe `PUT /{id}` nem `DELETE /{id}`: gravar é `POST` ou `PUT` em `/`, remover é `DELETE /` com o id no corpo.
+Os controllers `Simple*` exigem `T extends AggregateRoot<T, ID>`.
 
----
+Cuidados:
 
-## Controllers REST Base
+- **Os controllers não têm `@HasPermission`**: ficam protegidos só pela cadeia de filtros (autenticado). Para exigir
+  permissão, sobrescreva os métodos na subclasse e anote-os.
+- `save`, `validate` e `validateGroup` conferem Bean Validation e, com violação, lançam
+  `jakarta.validation.ConstraintViolationException` sem gravar. Com o `archbase-error-handling`, a resposta é 400 com
+  um erro por campo. O ponto de extensão é `verificarRestricoes(objeto, grupos)`.
+- `GET /{id}` converte o texto do caminho para `ID` com um cast sem verificação: só funciona com `ID = String`. Sem
+  resultado, devolve 200 com corpo vazio.
+- `findWithFilter` repassa o filtro a `findAll(String, Pageable)` (JSON ou RSQL, acima). O tamanho de página passa
+  por `ArchbasePageableGuard.clampSize` (`archbase.rsql.max-page-size`).
 
-O framework fornece controllers REST base para reduzir código repetitivo:
+## Eventos de domínio
 
-### CommonArchbaseRestController
-
-Controller completo com operações CRUD:
-
-```java
-@RestController
-@RequestMapping("/api/produtos")
-public class ProdutoController extends CommonArchbaseRestController<Produto, UUID> {
-
-    public ProdutoController(ProdutoRepository repository, ProdutoMapper mapper) {
-        super(repository, mapper);
-    }
-
-    // Métodos herdados automaticamente:
-    // GET /api/produtos - listar todos (com paginação)
-    // GET /api/produtos/{id} - buscar por ID
-    // POST /api/produtos - criar novo
-    // PUT /api/produtos/{id} - atualizar
-    // DELETE /api/produtos/{id} - deletar
-}
-```
-
-### CommonArchbaseQueryRestController
-
-Controller apenas para leitura (queries):
-
-```java
-@RestController
-@RequestMapping("/api/produtos")
-public class ProdutoQueryController extends CommonArchbaseQueryRestController<Produto, UUID> {
-
-    // Apenas métodos GET disponíveis
-    // GET /api/produtos - listar
-    // GET /api/produtos/{id} - buscar por ID
-}
-```
-
-### CommonArchbaseCommandRestController
-
-Controller apenas para escrita (comandos):
-
-```java
-@RestController
-@RequestMapping("/api/produtos")
-public class ProdutoCommandController extends CommonArchbaseCommandRestController<Produto, UUID> {
-
-    // Apenas métodos de escrita:
-    // POST /api/produtos - criar
-    // PUT /api/produtos/{id} - atualizar
-    // DELETE /api/produtos/{id} - deletar
-}
-```
-
-### SimpleArchbaseRestController
-
-Versão simplificada sem paginação:
-
-```java
-@RestController
-@RequestMapping("/api/categorias")
-public class CategoriaController extends SimpleArchbaseRestController<Categoria, Long> {
-
-    // Lista retorna List<Categoria> em vez de Page
-}
-```
-
----
-
-## Eventos e Handlers
-
-O framework oferece suporte completo a eventos de domínio:
-
-### Publicando Eventos
-
-```java
-@Entity
-@DomainAggregateRoot
-public class Pedido extends AggregateRoot<Pedido, UUID> {
-
-    public void confirmar() {
-        this.status = StatusPedido.CONFIRMADO;
-
-        // Registra evento para ser publicado
-        registerEvent(new PedidoConfirmadoEvent(
-            this.getId(),
-            this.getClienteId(),
-            this.getValorTotal()
-        ));
-    }
-}
-```
-
-### SimpleEventPublisher
-
-Publicador de eventos síncrono:
-
-```java
-@Service
-public class PedidoService {
-
-    private final SimpleEventPublisher eventPublisher;
-
-    public Pedido confirmarPedido(UUID pedidoId) {
-        Pedido pedido = repository.findById(pedidoId).orElseThrow();
-        pedido.confirmar();
-
-        Pedido salvo = repository.save(pedido);
-
-        // Publica eventos registrados
-        eventPublisher.publishEvents(pedido.getEvents());
-        pedido.clearEvents();
-
-        return salvo;
-    }
-}
-```
-
-### AsynchronousEventHandler
-
-Handler para processar eventos de forma assíncrona:
+`SimpleEventPublisher` (bean `eventPublisher`) e `EventListenerBeanPostProcessor` registram métodos anotados com
+`@DomainEventListener` e os chamam em `publish(Event)`; o tipo do evento é o parâmetro do método.
+**Nenhum starter varre** o pacote `br.com.archbase.ddd.infraestructure.events`: inclua-o em
+`archbase.app.component.scan` (ou num `@ComponentScan`) para usar.
 
 ```java
 @Component
-public class PedidoEventHandler implements AsynchronousEventHandler {
+public class NotificacaoPedido {
 
-    @EventHandler
-    public void on(PedidoConfirmadoEvent event) {
-        // Processa de forma assíncrona
-        enviarEmailConfirmacao(event.getClienteId());
-        atualizarEstoque(event.getItens());
-    }
-
-    @EventHandler
-    public void on(PedidoCanceladoEvent event) {
-        // Processa cancelamento
-        liberarEstoque(event.getItens());
+    @DomainEventListener
+    public void on(PedidoConfirmado evento) {   // PedidoConfirmado implements Event
+        // ...
     }
 }
-```
 
-### EventListenerBeanPostProcessor
+@Service
+public class PedidoService {
+    private final EventPublisher eventPublisher;   // o bean eventPublisher (SimpleEventPublisher)
 
-O framework detecta automaticamente handlers anotados com `@EventHandler`:
+    public PedidoService(EventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
 
-```java
-@Configuration
-@EnableArchbaseEvents
-public class EventConfig {
-    // Handlers são descobertos automaticamente via @EventHandler
+    public void confirmar(Pedido pedido) {
+        // ...
+        eventPublisher.publish(new PedidoConfirmado(pedido.getId(), LocalDateTime.now()));
+    }
 }
 ```
 
-### Contratos de Serviço
+- Exceção num handler é registrada em log e engolida.
+- `@DomainEventListener(asynchronous = true)` roda o handler no `TaskExecutor` da aplicação (se houver um só) ou num
+  `SimpleAsyncTaskExecutor` com o `TaskDecorator` do contexto.
+- `@DomainEvent(namespace, name)` e `@Externalized` só marcam o tipo: nada no framework publica um evento
+  "externalizado" em lugar nenhum.
+- Para CQRS (`CommandBus`, `QueryBus`, `EventBus`), veja [archbase-event-driven](/docs/modulos/event-driven).
 
-```java
-// Serviço de comandos (escrita)
-public interface CriarPedidoService extends CommandService<CriarPedidoCommand, UUID> {
-    UUID handle(CriarPedidoCommand command);
-}
+## Anotações de estereótipo
 
-// Serviço de queries (leitura)
-public interface BuscarPedidoService extends QueryService<BuscarPedidoQuery, PedidoDTO> {
-    PedidoDTO handle(BuscarPedidoQuery query);
-}
-```
+`br.com.archbase.ddd.domain.annotations`: `@DomainAggregateRoot`, `@DomainEntity`, `@DomainValueObject`,
+`@DomainIdentifier`, `@DomainRepository`, `@DomainService`, `@DomainFactory`, `@DomainPolicy`, `@DomainModule`,
+`@DomainBoundedContext`, `@DomainCommand`, `@DomainQuery`, `@DomainEvent`, `@DomainEventListener`,
+`@DomainTransient` e outras.
 
----
+Fora `@DomainEventListener`, **são documentação**: nenhuma muda comportamento em tempo de execução. O arquivo
+`META-INF/jmolecules-stereotypes.json` as expõe a ferramentas que leem estereótipos jMolecules, e as regras de
+[archbase-architecture-rules](/docs/modulos/architecture-rules) podem verificá-las.
 
-## Próximos Passos
+Também existem `@StorageField` (`domain.aspect.annotations`), `@RequestBodyDTO`/`@ResponseBodyDTO`
+(`dto.annotations`) e `@PersistenceDomainEntity`/`@PersistenceField`/... (`persistence.annotations`).
+`@HandlerScan` não é deste módulo: está no [archbase-event-driven](/docs/modulos/event-driven).
 
-- [Conceitos DDD](/docs/category/conceitos-ddd) - Fundamentos do DDD
-- [Guias: Criando Entidades](/docs/guias/creating-entities) - Padrões para entidades
-- [API: DomainEntityBase](/docs/api/domain-entity-base) - Referência completa
+## Limitações
+
+- **`@StorageField` não tem efeito**: o `ArchbaseStorageFieldAspect`, que enviaria o campo ao `ArchbaseStoragePort`,
+  não é registrado (anotações `@Aspect`/`@Component` comentadas). A propriedade `archbase.storage.data-url.max-bytes`
+  fica sem efeito.
+- Há dois `ValueObject` e dois `ValidationResult` no framework: os deste módulo (`contracts`) e os do
+  [archbase-value-objects](/docs/modulos/value-objects) / `archbase-shared-kernel`. Não são intercambiáveis.
+- O repositório JDBC (`ArchbaseJdbcRepository`, com `ArchbaseJdbcRepositoryFactoryBean`) precisa de um
+  `SQLQueryFactory` no contexto; o processador QueryDSL dele não está registrado em `META-INF/services`.
+
+## Próximos passos
+
+- [Criando Entidades](/docs/guias/creating-entities)
+- [Criando Repositories](/docs/guias/creating-repositories)
+- [RSQL](/docs/modulos/query-rsql)
+- [Multi-tenancy](/docs/modulos/multitenancy)

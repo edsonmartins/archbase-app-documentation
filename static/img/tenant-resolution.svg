@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 1000 820" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Como o tenant da requisição chega ao ArchbaseTenantContext e ao Hibernate">
+  <defs>
+    <style>
+      text { font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #333; }
+      .title { font-size: 20px; font-weight: 700; fill: #1a1a1a; }
+      .h { font-size: 13px; font-weight: 700; fill: #1a1a1a; }
+      .b { font-size: 11.5px; fill: #333; }
+      .s { font-size: 10.5px; fill: #555; }
+      .code { font-family: 'JetBrains Mono', Menlo, Consolas, monospace; font-size: 11px; fill: #0c4a6e; }
+      .rej { font-size: 11px; fill: #991b1b; }
+      .amb { font-size: 12px; font-weight: 700; fill: #92400e; }
+    </style>
+    <marker id="arr" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/>
+    </marker>
+    <marker id="arrA" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#f59e0b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="820" rx="16" fill="#ffffff"/>
+  <text x="500" y="36" text-anchor="middle" class="title">Tenant: da requisição à sessão do Hibernate</text>
+
+  <!-- 0 Requisição -->
+  <rect x="30" y="56" width="580" height="62" rx="8" fill="#f0f9ff" stroke="#7dd3fc"/>
+  <text x="48" y="78" class="h">Requisição HTTP</text>
+  <text x="48" y="97" class="code">Authorization: Bearer …  X-TENANT-ID: acme  X-COMPANY-ID: 7</text>
+  <text x="48" y="111" class="s">query string ?X-TENANT-ID=… só com archbase.app.tenant.accept-query-param=true (padrão)</text>
+  <path d="M320 118 L320 136" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 1 Filtro JWT -->
+  <rect x="30" y="138" width="580" height="104" rx="8" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <text x="48" y="160" class="h">ArchbaseJwtAuthenticationFilter</text>
+  <text x="300" y="160" class="s">archbase-security · filtro servlet, roda primeiro</text>
+  <text x="48" y="182" class="b">• token com tenant (JWT, token de API, token externo): o do token vence;</text>
+  <text x="60" y="198" class="b">X-TENANT-ID diferente → 403</text>
+  <text x="48" y="216" class="b">• sem X-TENANT-ID: archbase.app.tenant.default.id, se configurado</text>
+  <text x="48" y="234" class="code">→ ArchbaseTenantContext.setTenantId(...)</text>
+  <path d="M320 242 L320 260" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 2 OEIV -->
+  <rect x="30" y="262" width="580" height="92" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="2"/>
+  <text x="48" y="284" class="h">OpenEntityManagerInViewInterceptor</text>
+  <text x="330" y="284" class="s">spring.jpa.open-in-view (padrão do Boot: true)</text>
+  <text x="48" y="305" class="b">cria o EntityManager da requisição; o Hibernate abre a sessão e</text>
+  <text x="48" y="321" class="b">pergunta o tenant ao resolvedor (ao lado)</text>
+  <text x="48" y="343" class="amb">O tenant da sessão é fixado aqui e não muda até o fim da requisição.</text>
+  <path d="M320 354 L320 372" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 3 Interceptor -->
+  <rect x="30" y="374" width="580" height="86" rx="8" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <text x="48" y="396" class="h">ArchbaseTenantRequestInterceptor.preHandle</text>
+  <text x="400" y="396" class="s">archbase-starter-multitenancy</text>
+  <text x="48" y="417" class="b">lê X-TENANT-ID e X-COMPANY-ID para o contexto; não aplica o tenant padrão</text>
+  <text x="48" y="435" class="b">não repõe a empresa que o filtro descartou (COMPANY_DISCARDED_ATTRIBUTE)</text>
+  <text x="48" y="452" class="s">Sem archbase-security, é ele quem põe o tenant (ordem diante do open-in-view não fixada).</text>
+  <path d="M320 460 L320 478" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 4 Controller / @Transactional -->
+  <rect x="30" y="480" width="580" height="74" rx="8" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <text x="48" y="502" class="h">Controller → serviço @Transactional</text>
+  <text x="48" y="523" class="b">reaproveita a sessão já aberta (inclusive com REQUIRES_NEW, sob open-in-view)</text>
+  <text x="48" y="541" class="rej">ArchbaseTenantContext.setTenantId aqui não muda a sessão: lê e grava no tenant anterior.</text>
+  <path d="M320 554 L320 572" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 5 Repository -->
+  <rect x="30" y="574" width="580" height="60" rx="8" fill="#0EA5E9" stroke="#0284c7"/>
+  <text x="48" y="596" class="h" style="fill:#ffffff">Repositório · entidade TenantPersistenceEntityBase (@TenantId)</text>
+  <text x="48" y="616" class="b" style="fill:#ffffff">INSERT grava TENANT_ID; as consultas recebem TENANT_ID = tenant da sessão</text>
+  <path d="M320 634 L320 652" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- 6 afterCompletion -->
+  <rect x="30" y="654" width="580" height="44" rx="8" fill="#f0f9ff" stroke="#7dd3fc"/>
+  <text x="48" y="681" class="b">afterCompletion (também com exceção): </text>
+  <text x="300" y="681" class="code">ArchbaseTenantContext.clear()</text>
+
+  <!-- Resolvedor -->
+  <path d="M610 308 L638 308" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrA)"/>
+  <rect x="640" y="138" width="340" height="380" rx="10" fill="#ffffff" stroke="#0284c7" stroke-width="2"/>
+  <text x="810" y="162" text-anchor="middle" class="h" style="font-size:12px">ArchbaseCurrentTenantIdentifierResolverImpl</text>
+  <text x="810" y="179" text-anchor="middle" class="s">registrado em hibernate.tenant_identifier_resolver</text>
+
+  <rect x="660" y="194" width="300" height="54" rx="6" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <text x="672" y="215" class="b">1. Há tenant no ArchbaseTenantContext?</text>
+  <text x="672" y="235" class="b" style="font-weight:600">→ usa esse tenant</text>
+  <path d="M810 248 L810 262" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="660" y="264" width="300" height="70" rx="6" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="672" y="285" class="b">2. archbase.app.tenant.fail-on-missing=true?</text>
+  <text x="672" y="304" class="rej">→ IllegalStateException; a operação</text>
+  <text x="672" y="320" class="rej">não acontece (Control Plane exige)</text>
+  <path d="M810 334 L810 348" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="660" y="350" width="300" height="54" rx="6" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <text x="672" y="371" class="b">3. archbase.app.tenant.default.id?</text>
+  <text x="672" y="391" class="b" style="font-weight:600">→ usa o tenant padrão, sem erro</text>
+  <path d="M810 404 L810 418" stroke="#0284c7" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <rect x="660" y="420" width="300" height="54" rx="6" fill="#fffbeb" stroke="#f59e0b"/>
+  <text x="672" y="441" class="b">4. Nada configurado</text>
+  <text x="672" y="461" class="b" style="font-weight:600">→ usa "archbase" e registra WARN</text>
+  <text x="810" y="500" text-anchor="middle" class="s">padrão (fail-on-missing=false): sem tenant,</text>
+  <text x="810" y="513" text-anchor="middle" class="s">lê e grava no tenant padrão</text>
+
+  <!-- Nota -->
+  <rect x="30" y="716" width="942" height="86" rx="8" fill="#fffbeb" stroke="#f59e0b"/>
+  <text x="48" y="738" class="h">Quando a sessão abre fora deste fluxo</text>
+  <text x="48" y="758" class="b">Sem open-in-view, ou fora de requisição (job, @Async, listener), a sessão abre na entrada do primeiro @Transactional ou na</text>
+  <text x="48" y="775" class="b">chamada de repositório sem transação. Ponha o tenant no contexto antes disso; para trocar de tenant, abra outra sessão</text>
+  <text x="48" y="792" class="b">(outro método @Transactional chamado depois do setTenantId, com open-in-view desligado).</text>
+</svg>

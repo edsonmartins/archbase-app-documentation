@@ -3,435 +3,311 @@ title: Criando Entidades
 sidebar_position: 2
 ---
 
-# Criando Entidades DDD
+# Criando entidades
 
-Entidades representam conceitos do domínio que possuem **identidade** e **ciclo de vida**.
+Entidades representam conceitos do domínio que têm **identidade** e **ciclo de vida**. No Archbase, a entidade
+persistida é uma entidade JPA que estende uma das bases de `br.com.archbase.ddd.domain.base` (módulo
+`archbase-domain-driven-design-spec`, que chega pelo `archbase-starter-core`).
 
-## Entidade Básica
+## Qual base usar
+
+| Base | Quando |
+|---|---|
+| `TenantPersistenceEntityBase` | Dados de um tenant (o caso comum numa aplicação multi-tenant). Herda `TENANT_ID` com `@TenantId` |
+| `PersistenceEntityBase` | Dados compartilhados por todos os tenants, ou aplicação sem multi-tenancy |
+| `CompanyPersistenceEntityBase` | Dados de uma empresa dentro do tenant (`COMPANY_ID` + filtro `companyFilter`) |
+
+As bases **não são genéricas** (`extends TenantPersistenceEntityBase`, sem `<Cliente, UUID>`). O id é `String`, com um
+UUID gerado no construtor; `VERSAO` (`@Version`) começa em 1 e `DH_CRIACAO` recebe `now()` no construtor.
+Veja a tabela de colunas em [archbase-domain-driven-design](/docs/modulos/domain-driven-design#bases-de-entidade-jpa).
+
+## Entidade básica
 
 ```java
-package com.exemplo.domain.entity;
+package com.exemplo.cadastro.dominio;
 
-import br.com.archbase.ddd.domain.entity.PersistenceEntityBase;
-import br.com.archbase.ddd.domain.entity.DomainEntity;
+import br.com.archbase.ddd.domain.base.TenantPersistenceEntityBase;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import java.util.UUID;
+import jakarta.persistence.Table;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
 
 @Entity
-@DomainEntity
-public class Cliente extends PersistenceEntityBase<Cliente, UUID> {
+@Table(name = "CLIENTE")
+public class Cliente extends TenantPersistenceEntityBase {
 
+    @NotBlank
+    @Column(name = "NOME", nullable = false)
     private String nome;
+
+    @Email
+    @Column(name = "EMAIL")
     private String email;
-    private String cpf;
-    private Boolean ativo;
 
-    // Construtor padrão JPA
-    protected Cliente() {}
+    @Column(name = "ATIVO")
+    private boolean ativo = true;
 
-    // Construtor de domínio
-    public Cliente(String nome, String email, String cpf) {
+    protected Cliente() {
+        // JPA
+    }
+
+    public Cliente(String nome, String email) {
         this.nome = nome;
         this.email = email;
-        this.cpf = cpf;
-        this.ativo = true;
-    }
-
-    // Getters e Setters
-    public String getNome() {
-        return nome;
-    }
-
-    public void setNome(String nome) {
-        this.nome = nome;
-    }
-
-    // Lógica de domínio
-    public void ativar() {
-        this.ativo = true;
     }
 
     public void desativar() {
-        if (possuiPedidosEmAberto()) {
-            throw new IllegalStateException(
-                "Cliente não pode ser desativado com pedidos em aberto"
-            );
-        }
         this.ativo = false;
     }
 
-    public boolean possuiPedidosEmAberto() {
-        // Verificar se há pedidos em aberto
-        return false;
-    }
+    public String getNome() { return nome; }
+    public String getEmail() { return email; }
+    public boolean isAtivo() { return ativo; }
+}
+```
+
+O construtor protegido sem argumentos é exigido pelo JPA e também gera um id novo — o Hibernate o sobrescreve com o
+valor do banco ao carregar.
+
+Para a entidade ser encontrada, o pacote precisa estar no *entity scan*: com o `archbase-starter-core`, liste-o em
+`archbase.app.jpa.entities` (ou use `@EntityScan`).
+
+### O que é preenchido sozinho
+
+| Coluna | Preenchida por |
+|---|---|
+| `ID`, `VERSAO`, `DH_CRIACAO` | Construtor da base |
+| `TENANT_ID` | Hibernate, ao inserir, com o tenant da sessão (`@TenantId`) |
+| `USUARIO_CRIOU`, `ULTIMO_USUARIO_ALTEROU` | `AuditingEntityListener`, com o `@EnableJpaAuditing` e o `AuditorAware` do `archbase-starter-core` |
+| `DH_ATUALIZACAO` | **Ninguém.** Preencha você, se precisar |
+| `COMPANY_ID` (só em `CompanyPersistenceEntityBase`) | `CompanyEntityListener`, na criação, com a empresa do contexto; na atualização só se o registro ainda não tem empresa |
+
+O tenant gravado é o da **sessão do Hibernate**, fixado quando ela abre. Pôr outro tenant no contexto no meio de um
+método `@Transactional` não muda onde a entidade é gravada — veja
+[Configuração multi-tenancy](/docs/guias/multitenancy-setup#quando-o-tenant-é-fixado).
+
+## Validação
+
+As bases JPA não declaram `validate()`. Há dois caminhos:
+
+**Bean Validation** nos campos (como `@NotBlank` e `@Email` acima). Os serviços genéricos
+(`CommonArchbaseService`, `SimpleArchbaseService`) conferem as restrições em `save` e lançam
+`ConstraintViolationException` sem gravar; com o `archbase-error-handling`, a resposta HTTP é 400 com um erro por
+campo. Fora desses serviços, quem valida é você (ou o `@Valid` do Spring MVC no corpo da requisição).
+
+**Validador fluente** do `archbase-validation` (chega pelo `archbase-starter-core`), para regras que não cabem em
+anotação:
+
+```java
+import br.com.archbase.validation.fluentvalidator.AbstractArchbaseValidator;
+import br.com.archbase.validation.fluentvalidator.context.ArchbaseValidationResult;
+
+import static br.com.archbase.validation.fluentvalidator.predicate.LogicalPredicate.not;
+import static br.com.archbase.validation.fluentvalidator.predicate.StringPredicate.stringEmptyOrNull;
+
+public class ClienteValidator extends AbstractArchbaseValidator<Cliente> {
 
     @Override
-    public ValidationResult validate() {
-        return new Cliente.Validator().validate(this);
-    }
-
-    // Validador embutido
-    static class Validator extends AbstractArchbaseValidator<Cliente> {
-        @Override
-        public void rules() {
-            ruleFor(Cliente::getNome)
+    public void rules() {
+        ruleFor(Cliente::getNome)
                 .must(not(stringEmptyOrNull()))
                 .withMessage("Nome é obrigatório")
                 .withFieldName("nome")
                 .critical();
-
-            ruleFor(Cliente::getEmail)
-                .must(not(stringEmptyOrNull()))
-                .withMessage("E-mail é obrigatório")
-                .withFieldName("email")
-                .critical();
-
-            ruleFor(Cliente::getCpf)
-                .must(not(stringEmptyOrNull()))
-                .withMessage("CPF é obrigatório")
-                .withFieldName("cpf")
-                .critical();
-
-            ruleFor(Cliente::getCpf)
-                .must(cpf -> CPF.isValido(cpf))
-                .withMessage("CPF inválido")
-                .withFieldName("cpf")
-                .critical();
-        }
     }
+}
+
+ArchbaseValidationResult resultado = new ClienteValidator().validate(cliente);
+if (!resultado.isValid()) {
+    // resultado.getErrors(): ValidationError com campo, mensagem e código
 }
 ```
 
-## Aggregate Root
+`ArchbaseValidationResult` implementa o `br.com.archbase.ddd.domain.contracts.ValidationResult`, o mesmo tipo que
+`DomainEntityBase.validate()` devolve no modelo de domínio sem JPA.
 
-Agregados são entidades que servem como raiz de um cluster de objetos.
+## Objetos de valor na entidade
+
+O [archbase-value-objects](/docs/modulos/value-objects) traz `CPF`, `CNPJ`, `EmailAddress`, `Telefone` e `Endereco`
+como `@Embeddable`:
 
 ```java
-package com.exemplo.domain.aggregate;
-
-import br.com.archbase.ddd.domain.entity.AggregateRoot;
-import jakarta.persistence.Entity;
-import java.time.LocalDateTime;
-import java.util.*;
+import br.com.archbase.valueobject.document.CPF;
+import jakarta.persistence.Embedded;
 
 @Entity
-@DomainAggregateRoot
-public class Pedido extends AggregateRoot<Pedido, UUID> {
+@Table(name = "CLIENTE")
+public class Cliente extends TenantPersistenceEntityBase {
 
-    private UUID clienteId;
-    private StatusPedido status;
-    private Money total;
-    private LocalDateTime dataCriacao;
-    private final List<ItemPedido> itens;
+    @Embedded
+    private CPF cpf;          // coluna "cpf"
 
-    protected Pedido() {
-        this.itens = new ArrayList<>();
-    }
-
-    public Pedido(UUID clienteId) {
-        this.id = UUID.randomUUID();
-        this.clienteId = clienteId;
-        this.status = StatusPedido.CRIADO;
-        this.total = Money.ZERO;
-        this.dataCriacao = LocalDateTime.now();
-        this.itens = new ArrayList<>();
-    }
-
-    // Comportamentos de domínio
-    public void adicionarItem(Produto produto, int quantidade) {
-        validarAdicaoItem(produto, quantidade);
-
-        ItemPedido item = new ItemPedido(produto, quantidade);
-        this.itens.add(item);
-
-        recalcularTotal();
-    }
-
-    public void removerItem(UUID itemId) {
-        if (status != StatusPedido.CRIADO) {
-            throw new IllegalStateException(
-                "Só é possível remover itens de pedidos criados"
-            );
-        }
-
-        itens.removeIf(item -> item.getId().equals(itemId));
-        recalcularTotal();
-    }
-
-    public void confirmar() {
-        validarConfirmacao();
-
-        this.status = StatusPedido.CONFIRMADO;
-
-        // Publicar evento de domínio
-        registerEvent(new PedidoConfirmadoEvent(
-            this.getId(),
-            this.clienteId,
-            this.total,
-            LocalDateTime.now()
-        ));
-    }
-
-    public void cancelar(String motivo) {
-        if (status == StatusPedido.ENTREGUE) {
-            throw new IllegalStateException("Pedido entregue não pode ser cancelado");
-        }
-
-        this.status = StatusPedido.CANCELADO;
-
-        registerEvent(new PedidoCanceladoEvent(this.getId(), motivo));
-    }
-
-    public void iniciarEntrega() {
-        if (status != StatusPedido.CONFIRMADO) {
-            throw new IllegalStateException("Pedido deve estar confirmado");
-        }
-
-        this.status = StatusPedido.EM_ENTREGA;
-    }
-
-    public void finalizarEntrega() {
-        if (status != StatusPedido.EM_ENTREGA) {
-            throw new IllegalStateException("Pedido deve estar em entrega");
-        }
-
-        this.status = StatusPedido.ENTREGUE;
-    }
-
-    // Validações privadas
-    private void validarAdicaoItem(Produto produto, int quantidade) {
-        if (produto == null) {
-            throw new IllegalArgumentException("Produto é obrigatório");
-        }
-        if (quantidade <= 0) {
-            throw new IllegalArgumentException("Quantidade deve ser maior que zero");
-        }
-    }
-
-    private void validarConfirmacao() {
-        if (itens.isEmpty()) {
-            throw new IllegalStateException("Pedido não pode ser confirmado sem itens");
-        }
-        if (status != StatusPedido.CRIADO) {
-            throw new IllegalStateException("Pedido já está confirmado ou cancelado");
-        }
-    }
-
-    private void recalcularTotal() {
-        this.total = itens.stream()
-            .map(ItemPedido::getSubtotal)
-            .reduce(Money.ZERO, Money::soma);
-    }
-
-    // Getters
-    public List<ItemPedido> getItens() {
-        return Collections.unmodifiableList(itens);
-    }
-
-    public StatusPedido getStatus() {
-        return status;
-    }
-
-    public Money getTotal() {
-        return total;
-    }
-
-    @Override
-    public ValidationResult validate() {
-        return new Pedido.Validator().validate(this);
-    }
-
-    static class Validator extends AbstractArchbaseValidator<Pedido> {
-        @Override
-        public void rules() {
-            ruleFor(Pedido::getClienteId)
-                .must(Objects::nonNull)
-                .withMessage("Cliente é obrigatório")
-                .withFieldName("clienteId")
-                .critical();
-
-            ruleFor(Pedido::getStatus)
-                .must(Objects::nonNull)
-                .withMessage("Status é obrigatório")
-                .withFieldName("status")
-                .critical();
-        }
+    public void definirCpf(String valor) {
+        this.cpf = CPF.of(valor);   // of(): confere os dígitos verificadores
     }
 }
 ```
 
-## Enum de Status
+Para um objeto de valor próprio, escreva uma classe imutável com `equals`/`hashCode` por valor e anote-a com
+`@Embeddable`; marque-a com `br.com.archbase.ddd.domain.contracts.ValueObject` se quiser o contrato do framework:
 
 ```java
-public enum StatusPedido {
+import br.com.archbase.ddd.domain.contracts.ValueObject;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
 
-    CRIADO("Criado"),
-    CONFIRMADO("Confirmado"),
-    EM_ENTREGA("Em Entrega"),
-    ENTREGUE("Entregue"),
-    CANCELADO("Cancelado");
-
-    private final String descricao;
-
-    StatusPedido(String descricao) {
-        this.descricao = descricao;
-    }
-
-    public String getDescricao() {
-        return descricao;
-    }
-
-    public boolean podeSerConfirmado() {
-        return this == CRIADO;
-    }
-
-    public boolean podeSerCancelado() {
-        return this == CRIADO || this == CONFIRMADO;
-    }
-
-    public boolean isFinal() {
-        return this == ENTREGUE || this == CANCELADO;
-    }
-}
-```
-
-## Entidade dentro do Agregado
-
-```java
-package com.exemplo.domain.entity;
-
-import br.com.archbase.ddd.domain.entity.PersistenceEntityBase;
-import jakarta.persistence.Entity;
-
-@Entity
-public class ItemPedido extends PersistenceEntityBase<ItemPedido, UUID> {
-
-    private String produtoNome;
-    private Money precoUnitario;
-    private Integer quantidade;
-
-    protected ItemPedido() {}
-
-    public ItemPedido(Produto produto, Integer quantidade) {
-        this.produtoNome = produto.getNome();
-        this.precoUnitario = produto.getPreco();
-        this.quantidade = quantidade;
-    }
-
-    public Money getSubtotal() {
-        return precoUnitario.multiplicar(BigDecimal.valueOf(quantidade));
-    }
-
-    // Getters...
-}
-```
-
-## Value Object
-
-```java
-package com.exemplo.domain.valueobject;
-
-import br.com.archbase.ddd.domain.valueobject.ValueObject;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Objects;
 
-public class Money implements ValueObject {
+@Embeddable
+public class Dinheiro implements ValueObject {
 
-    private static final BigDecimal ZERO_VALUE = BigDecimal.ZERO;
-    public static final Money ZERO = new Money(ZERO_VALUE);
+    @Column(name = "VALOR", precision = 15, scale = 2)
+    private BigDecimal valor;
 
-    private final BigDecimal valor;
+    protected Dinheiro() {
+        // JPA
+    }
 
-    private Money(BigDecimal valor) {
+    private Dinheiro(BigDecimal valor) {
         this.valor = valor.setScale(2, RoundingMode.HALF_UP);
     }
 
-    public static Money of(BigDecimal valor) {
-        if (valor == null) {
-            throw new IllegalArgumentException("Valor não pode ser nulo");
+    public static Dinheiro of(BigDecimal valor) {
+        if (valor == null || valor.signum() < 0) {
+            throw new IllegalArgumentException("Valor inválido");
         }
-        if (valor.compareTo(ZERO_VALUE) < 0) {
-            throw new IllegalArgumentException("Valor não pode ser negativo");
-        }
-        return new Money(valor);
+        return new Dinheiro(valor);
     }
 
-    public static Money reais(double valor) {
-        return new Money(BigDecimal.valueOf(valor));
+    public Dinheiro somar(Dinheiro outro) {
+        return new Dinheiro(valor.add(outro.valor));
     }
 
-    public Money soma(Money other) {
-        return new Money(this.valor.add(other.valor));
-    }
-
-    public Money subtrai(Money other) {
-        return new Money(this.valor.subtract(other.valor));
-    }
-
-    public Money multiplicar(BigDecimal fator) {
-        return new Money(this.valor.multiply(fator));
-    }
-
-    public Money porcentagem(BigDecimal taxa) {
-        return new Money(this.valor.multiply(taxa).divide(
-            BigDecimal.valueOf(100),
-            2,
-            RoundingMode.HALF_UP
-        ));
-    }
-
-    public boolean isZero() {
-        return valor.compareTo(ZERO_VALUE) == 0;
-    }
-
-    public boolean isPositive() {
-        return valor.compareTo(ZERO_VALUE) > 0;
-    }
-
-    public boolean isGreaterThan(Money other) {
-        return this.valor.compareTo(other.valor) > 0;
-    }
-
-    public boolean isLessThan(Money other) {
-        return this.valor.compareTo(other.valor) < 0;
-    }
+    public BigDecimal valor() { return valor; }
 
     @Override
     public boolean equals(Object o) {
-        if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        Money money = (Money) o;
-        return Objects.equals(valor, money.valor);
+        return o instanceof Dinheiro d && valor.compareTo(d.valor) == 0;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(valor);
-    }
-
-    @Override
-    public String toString() {
-        return String.format("R$ %s", valor);
-    }
-
-    public BigDecimal getValor() {
-        return valor;
+        return Objects.hash(valor.stripTrailingZeros());
     }
 }
 ```
 
-## Boas Práticas
+## Agregado com entidades filhas
 
-| Prática | Descrição |
-|---------|-----------|
-| **Imutabilidade de IDs** | IDs nunca mudam após criados |
-| **Métodos de domínio** | Lógica dentro da entidade, não fora |
-| **Validação embutida** | Use `validate()` em todos os agregados |
-| **Eventos** | Publique eventos em mudanças importantes |
-| **Invariantes** | Garanta que o estado nunca seja inválido |
+Um agregado JPA é uma entidade raiz que controla as filhas e garante as invariantes:
 
-## Próximos Passos
+```java
+import br.com.archbase.ddd.domain.base.TenantPersistenceEntityBase;
+import jakarta.persistence.*;
 
-- [Agregados](/docs/conceitos/aggregates) - Agrupando entidades
-- [Value Objects](/docs/conceitos/value-objects) - Objetos de valor
-- [Repositories](/docs/conceitos/repositories) - Persistindo entidades
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+@Entity
+@Table(name = "PEDIDO")
+public class Pedido extends TenantPersistenceEntityBase {
+
+    @Column(name = "CLIENTE_ID", nullable = false)
+    private String clienteId;           // outro agregado: referência pelo id
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "STATUS", nullable = false)
+    private StatusPedido status = StatusPedido.CRIADO;
+
+    @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ItemPedido> itens = new ArrayList<>();
+
+    protected Pedido() {
+    }
+
+    public Pedido(String clienteId) {
+        this.clienteId = clienteId;
+    }
+
+    public void adicionarItem(String produto, int quantidade) {
+        if (status != StatusPedido.CRIADO) {
+            throw new IllegalStateException("Só é possível alterar pedidos criados");
+        }
+        if (quantidade <= 0) {
+            throw new IllegalArgumentException("Quantidade deve ser maior que zero");
+        }
+        itens.add(new ItemPedido(this, produto, quantidade));
+    }
+
+    public void confirmar() {
+        if (itens.isEmpty()) {
+            throw new IllegalStateException("Pedido sem itens");
+        }
+        this.status = StatusPedido.CONFIRMADO;
+    }
+
+    public List<ItemPedido> getItens() {
+        return Collections.unmodifiableList(itens);
+    }
+
+    public StatusPedido getStatus() { return status; }
+}
+
+@Entity
+@Table(name = "PEDIDO_ITEM")
+class ItemPedido extends TenantPersistenceEntityBase {
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "PEDIDO_ID")
+    private Pedido pedido;
+
+    @Column(name = "PRODUTO")
+    private String produto;
+
+    @Column(name = "QUANTIDADE")
+    private int quantidade;
+
+    protected ItemPedido() {
+    }
+
+    ItemPedido(Pedido pedido, String produto, int quantidade) {
+        this.pedido = pedido;
+        this.produto = produto;
+        this.quantidade = quantidade;
+    }
+}
+```
+
+Use `@Enumerated(EnumType.STRING)` em enums: sem ele o JPA grava o ordinal, e reordenar o enum muda o significado do
+que já está gravado.
+
+`AggregateRoot` (o contrato) não registra eventos: não existe `registerEvent`. Para avisar outras partes do sistema,
+publique explicitamente pelo `EventPublisher` ou pelo `EventBus` do
+[archbase-event-driven](/docs/modulos/event-driven) depois de gravar.
+
+## Anotações de estereótipo
+
+`@DomainEntity`, `@DomainAggregateRoot`, `@DomainValueObject` e afins (`br.com.archbase.ddd.domain.annotations`)
+podem ser postas para documentar o papel da classe e para as regras de
+[archbase-architecture-rules](/docs/modulos/architecture-rules). Não mudam comportamento em tempo de execução.
+
+## Boas práticas
+
+| Prática | Por quê |
+|---|---|
+| `TenantPersistenceEntityBase` por padrão | Sem `@TenantId`, a entidade não é isolada por tenant |
+| Comportamento na entidade | Métodos como `confirmar()` mantêm as invariantes num lugar só |
+| Referência a outro agregado pelo id | Evita carregar e alterar dois agregados na mesma transação |
+| `@Enumerated(EnumType.STRING)` | O ordinal muda quando alguém reordena o enum |
+| Não conte com `DH_ATUALIZACAO` | Ninguém a preenche automaticamente |
+
+## Próximos passos
+
+- [Criando Repositories](/docs/guias/creating-repositories)
+- [archbase-domain-driven-design](/docs/modulos/domain-driven-design)
+- [Value Objects](/docs/modulos/value-objects)
+- [Configuração multi-tenancy](/docs/guias/multitenancy-setup)

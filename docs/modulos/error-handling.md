@@ -5,7 +5,12 @@ sidebar_position: 12
 
 # archbase-error-handling
 
-Módulo para **tratamento centralizado de erros** com respostas REST padronizadas.
+`@ControllerAdvice` que converte toda exceção lançada por um `@RestController` numa resposta JSON padronizada
+(`code`, `message`, erros de campo e propriedades extras), com códigos configuráveis por propriedade.
+
+O módulo **não traz exceções de domínio prontas** (não existem `ResourceNotFoundException`,
+`BusinessRuleException`, `ConflictException` etc.). Você escreve as suas e define o status com `@ResponseStatus`,
+com `ArchbaseRuntimeException` ou com um handler próprio. Veja o [guia de tratamento de erros](/docs/guias/error-handling).
 
 ## Instalação
 
@@ -13,515 +18,232 @@ Módulo para **tratamento centralizado de erros** com respostas REST padronizada
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-error-handling</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
-## Configuração
+Já chega pelo `archbase-domain-driven-design` (portanto por `archbase-starter-core` e `archbase-starter`) e pelo
+`archbase-starter-messaging`. `spring-boot-starter-web` é `provided`: a aplicação precisa ter Spring MVC.
 
-```yaml
-archbase:
-  error-handling:
-    enabled: true
-    include-stack-trace: false  # Em produção, use false
-    include-message: always
-```
+## Auto-configuração
 
-## Exceções do Framework
+`ArchbaseErrorHandlingConfiguration`, registrada em `AutoConfiguration.imports`. Liga quando a aplicação é web
+**servlet** e `archbase.error.handling.enabled` não é `false`. Registra:
 
-| Exceção | HTTP Status | Quando Usar |
-|----------|-------------|-------------|
-| `ResourceNotFoundException` | 404 | Recurso não encontrado |
-| `ValidationException` | 400 | Erro de validação |
-| `BusinessRuleException` | 422 | Violação de regra de negócio |
-| `ConflictException` | 409 | Conflito de dados |
-| `UnauthorizedException` | 401 | Não autenticado |
-| `ForbiddenException` | 403 | Sem permissão |
-| `ArchbaseException` | 500 | Erro genérico |
+| Bean | Tipo | Condição extra |
+|---|---|---|
+| `errorHandlingControllerAdvice` | `ErrorHandlingControllerAdvice` | — |
+| `defaultHandler` | `SimpleFallbackApiExceptionHandler` | sem outro `FallbackApiExceptionHandler` (`@ConditionalOnMissingBean`) |
+| `typeMismatchApiExceptionHandler` | `TypeMismatchArchbaseApiExceptionHandler` | — |
+| `springValidationApiExceptionHandler` | `SpringValidationArchbaseApiExceptionHandler` | — |
+| `beanValidationApiExceptionHandler` | `BeanValidationArchbaseApiExceptionHandler` | `jakarta.validation.ConstraintViolationException` no classpath |
+| `springSecurityApiExceptionHandler` | `SpringSecurityArchbaseApiExceptionHandler` | `AccessDeniedException` no classpath |
+| `objectOptimisticLockingFailureApiExceptionHandler` | `ObjectOptimisticLockingFailureArchbaseApiExceptionHandler` | `ObjectOptimisticLockingFailureException` no classpath |
 
-## Usando as Exceções
+A configuração carrega, por `@PropertySource`, o arquivo `error-handling-defaults.properties` com os códigos padrão;
+valores do `application.properties` têm precedência.
 
-### ResourceNotFoundException
+## Propriedades
 
-```java
-@GetMapping("/{id}")
-public Produto buscar(@PathVariable UUID id) {
-    return produtoRepository.findById(id)
-        .orElseThrow(() -> new ResourceNotFoundException("Produto não encontrado", id));
-}
-```
+| Propriedade | Padrão | Efeito |
+|---|---|---|
+| `archbase.error.handling.enabled` | `true` | `false` desliga todo o módulo |
+| `archbase.error.handling.exception-logging` | `MESSAGE_ONLY` | `NO_LOGGING`, `MESSAGE_ONLY` ou `WITH_STACKTRACE`. Resposta 5xx sai em ERROR (com a pilha só em `WITH_STACKTRACE`); 4xx sai em WARN, com a pilha só em DEBUG |
+| `archbase.error.handling.hide-server-error-messages` | `false` | `true` troca a `message` das respostas 5xx do tratamento genérico por `Erro interno do servidor`; o log continua completo |
+| `archbase.error.handling.codes.<chave>` | ver abaixo | Troca o `code`. Chave: nome completo da classe da exceção, código da restrição de Bean Validation (`NotNull`) ou `campo.Restrição` (`email.NotBlank`) |
+| `archbase.error.handling.messages.<chave>` | — | Troca a `message` de um erro de campo. Chave: `campo.Restrição` ou `Restrição` |
 
-**Resposta:**
+:::warning Produção
+Com o padrão `hide-server-error-messages=false`, a `message` de um 500 é o `getMessage()` da exceção: SQL, nomes de
+classe e caminhos internos vão para o cliente. Ligue a propriedade em produção.
+:::
+
+## Como uma exceção vira resposta
+
+![Fluxo do ErrorHandlingControllerAdvice: handlers em ordem, fallback, log e resposta](/img/error-handling-flow.svg)
+
+`ErrorHandlingControllerAdvice` é `@ControllerAdvice(annotations = RestController.class)` e tem um único
+`@ExceptionHandler` para `Throwable`. Para cada exceção:
+
+1. percorre os beans `ArchbaseApiExceptionHandler` ordenados por `@Order`/`Ordered` e usa o primeiro cujo
+   `canHandle` devolve `true`;
+2. se nenhum aceita, usa o `FallbackApiExceptionHandler`;
+3. registra em log conforme `exception-logging` e o status da resposta.
+
+| Handler | Exceções | Status | Extras na resposta |
+|---|---|---|---|
+| Validação | `MethodArgumentNotValidException` | 400 | `fieldErrors`, `globalErrors` |
+| Validação | `HttpMessageNotReadableException` | 400 | — |
+| Bean Validation | `ConstraintViolationException`, também quando é a causa (até 10 níveis) de outra exceção, como a `TransactionSystemException` do commit | 400 | `fieldErrors` (o valor recusado só quando é simples: texto, número, booleano, enum, data) |
+| Tipo | `TypeMismatchException` e subclasses (`MethodArgumentTypeMismatchException`) | 400 | `property`, `rejectedValue`, `expectedType` |
+| Segurança | `AccessDeniedException` e subclasses, como a `AuthorizationDeniedException` da negação de `@HasPermission` (código `ACCESS_DENIED`) | 403 | — |
+| Segurança | `AuthenticationCredentialsNotFoundException`, `InsufficientAuthenticationException` | 401 | — |
+| Segurança | `AuthenticationServiceException` | 500 | — |
+| Segurança | `AccountExpiredException`, `BadCredentialsException`, `UsernameNotFoundException`, `LockedException`, `DisabledException` | 400 | — |
+| Lock otimista | `ObjectOptimisticLockingFailureException` | 409 | `identifier`, `persistentClassName` |
+| Fallback | qualquer outra | ver abaixo | campos/métodos com `@ArchbaseResponseErrorProperty` |
+
+O handler de segurança aceita as classes da tabela **e as subclasses** delas.
+
+### Status no fallback
+
+`SimpleFallbackApiExceptionHandler` decide o status nesta ordem:
+
+1. o status que a própria exceção traz: `ErrorResponse` do Spring (`ResponseStatusException`,
+   `MissingServletRequestParameterException`, `HandlerMethodValidationException`) ou o `getStatusCode()` de uma
+   `ArchbaseRuntimeException`;
+2. o `@ResponseStatus` da classe **ou de uma superclasse** (é herdado);
+3. senão, 500.
+
+Para `ErrorResponse`, a mensagem é o `detail` (sem o prefixo `404 NOT_FOUND`).
+
+### Código e mensagem
+
+- `code`: nome completo da classe da exceção, trocado por `archbase.error.handling.codes.<classe>` se houver. No
+  fallback, `@ArchbaseResponseErrorCode("MEU_CODIGO")` na classe tem prioridade sobre o nome da classe (e também pode
+  ser trocado por propriedade).
+- `message`: `exception.getMessage()`, exceto em `MethodArgumentNotValidException` (texto fixo com o nome do objeto e
+  a contagem de erros) e nos 5xx do fallback com `hide-server-error-messages=true`.
+- O `code` de uma `ArchbaseRuntimeException` é o nome da classe, **não** o `getCode()` dela. Para um código próprio,
+  use `@ArchbaseResponseErrorCode` ou `archbase.error.handling.codes.<classe>`.
+
+Códigos padrão (`error-handling-defaults.properties`): `VALIDATION_FAILED`, `MESSAGE_NOT_READABLE`, `TYPE_MISMATCH`,
+`ARGUMENT_TYPE_MISMATCH`, `ACCESS_DENIED`, `ACCOUNT_EXPIRED`, `AUTH_CREDENTIALS_NOT_FOUND`, `AUTH_SERVICE_ERROR`,
+`BAD_CREDENTIALS`, `USERNAME_NOT_FOUND`, `INSUFFICIENT_AUTHENTICATION`, `ACCOUNT_LOCKED`, `ACCOUNT_DISABLED`,
+`OPTIMISTIC_LOCKING_ERROR` e, para restrições de Bean Validation, `NotNull` → `REQUIRED_NOT_NULL`, `NotBlank` →
+`REQUIRED_NOT_BLANK`, `Size` → `INVALID_SIZE`, `Email` → `INVALID_EMAIL`, `Pattern` →
+`REGEX_PATTERN_VALIDATION_FAILED`, `Min` → `VALUE_LESS_THAN_MIN`, `Max` → `VALUE_GREATER_THAN_MAX` etc.
+
+## Formato da resposta
+
+`ArchbaseApiErrorResponse` é serializado com `@JsonInclude(NON_EMPTY)`: listas vazias e nulos somem; **o status HTTP
+não aparece no corpo** (só no status da resposta); não há `timestamp` nem `path`; propriedades extras ficam no nível
+raiz (`@JsonAnyGetter`).
+
 ```json
 {
-  "timestamp": "2023-12-28T10:30:00Z",
-  "status": 404,
-  "error": "Not Found",
-  "message": "Produto não encontrado",
-  "path": "/api/produtos/123"
-}
-```
-
-### ValidationException
-
-```java
-public void criar(Cliente cliente) {
-    ValidationResult result = cliente.validate();
-
-    if (!result.isValid()) {
-        throw new ValidationException("Erro de validação", result.getErrors());
-    }
-
-    repository.save(cliente);
-}
-```
-
-**Resposta:**
-```json
-{
-  "timestamp": "2023-12-28T10:30:00Z",
-  "status": 400,
-  "error": "Bad Request",
-  "message": "Erro de validação",
-  "errors": [
-    {
-      "field": "nome",
-      "message": "Nome é obrigatório"
-    },
-    {
-      "field": "email",
-      "message": "E-mail inválido"
-    }
+  "code": "VALIDATION_FAILED",
+  "message": "A validação falhou para o objeto='clienteDto'. Contagem de erros: 1",
+  "fieldErrors": [
+    { "code": "REQUIRED_NOT_BLANK", "property": "nome", "message": "must not be blank", "rejectedValue": "" }
   ]
 }
 ```
 
-### BusinessRuleException
+| Classe | Campos |
+|---|---|
+| `ArchbaseApiErrorResponse` | `code`, `message`, `fieldErrors`, `globalErrors`, propriedades extras (o `httpStatus` não é serializado) |
+| `ArchbaseApiFieldError` | `code`, `property`, `message`, `rejectedValue` |
+| `ArchbaseApiGlobalError` | `code`, `message` |
 
-```java
-public void confirmarPedido(UUID pedidoId) {
-    Pedido pedido = buscarPedido(pedidoId);
-
-    if (pedido.getItens().isEmpty()) {
-        throw new BusinessRuleException(
-            "Pedido não pode ser confirmado sem itens",
-            "PEDIDO_SEM_ITENS"
-        );
-    }
-
-    pedido.confirmar();
-}
-```
-
-**Resposta:**
-```json
-{
-  "timestamp": "2023-12-28T10:30:00Z",
-  "status": 422,
-  "error": "Unprocessable Entity",
-  "message": "Pedido não pode ser confirmado sem itens",
-  "code": "PEDIDO_SEM_ITENS"
-}
-```
-
-## Exceções Customizadas
-
-```java
-public class EstoqueInsuficienteException extends BusinessRuleException {
-
-    public EstoqueInsuficienteException(UUID produtoId, int solicitado, int disponivel) {
-        super(
-            String.format("Produto %s: solicitado=%d, disponível=%d",
-                produtoId, solicitado, disponivel),
-            "ESTOQUE_INSUFICIENTE"
-        );
-    }
-}
-```
-
-## Error Handler Global
-
-```java
-@RestControllerAdvice
-public class GlobalExceptionHandler {
-
-    @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
-        return ResponseEntity
-            .status(HttpStatus.NOT_FOUND)
-            .body(new ErrorResponse(
-                LocalDateTime.now(),
-                HttpStatus.NOT_FOUND.value(),
-                "Not Found",
-                ex.getMessage()
-            ));
-    }
-
-    @ExceptionHandler(ValidationException.class)
-    public ResponseEntity<ValidationErrorResponse> handleValidation(ValidationException ex) {
-        return ResponseEntity
-            .status(HttpStatus.BAD_REQUEST)
-            .body(new ValidationErrorResponse(
-                LocalDateTime.now(),
-                HttpStatus.BAD_REQUEST.value(),
-                "Bad Request",
-                ex.getMessage(),
-                ex.getErrors()
-            ));
-    }
-
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGeneric(Exception ex) {
-        return ResponseEntity
-            .status(HttpStatus.INTERNAL_SERVER_ERROR)
-            .body(new ErrorResponse(
-                LocalDateTime.now(),
-                HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                "Internal Server Error",
-                "Ocorreu um erro inesperado"
-            ));
-    }
-}
-```
-
-## Resposta de Erro Padrão
-
-```java
-public class ErrorResponse {
-
-    private LocalDateTime timestamp;
-    private int status;
-    private String error;
-    private String message;
-    private String path;
-    private Map<String, Object> details;
-}
-```
-
-## Propagação de Contexto
-
-Erros incluem informações de contexto quando disponível:
-
-```json
-{
-  "timestamp": "2023-12-28T10:30:00Z",
-  "status": 404,
-  "error": "Not Found",
-  "message": "Produto não encontrado",
-  "path": "/api/produtos/123",
-  "correlationId": "abc123-def456"
-}
-```
-
-## Log de Erros
-
-Erros são automaticamente logados com nível apropriado:
-
-```java
-@ExceptionHandler(Exception.class)
-public ResponseEntity<ErrorResponse> handle(Exception ex) {
-    // Log automático com ERROR
-    logger.error("Erro não tratado", ex);
-
-    return ResponseEntity
-        .status(HttpStatus.INTERNAL_SERVER_ERROR)
-        .body(new ErrorResponse(...));
-}
-```
-
-## Solução de Problemas
-
-### Mensagens de Erro Expostas
-
-Em produção, oculte stack traces:
-
-```yaml
-archbase:
-  error-handling:
-    include-stack-trace: false  # false em produção
-```
-
-### Erros Não Localizados
-
-Para suporte a internacionalização:
-
-```java
-@ExceptionHandler(BusinessRuleException.class)
-public ResponseEntity<ErrorResponse> handle(BusinessRuleException ex, Locale locale) {
-    String message = messageSource.getMessage(
-        ex.getCode(),
-        ex.getArgs(),
-        locale,
-        ex.getDefaultMessage()
-    );
-
-    return ResponseEntity
-        .status(HttpStatus.UNPROCESSABLE_ENTITY)
-        .body(new ErrorResponse(...));
-}
-```
-
----
-
-## Anotações Customizadas
-
-O Archbase oferece anotações para personalizar respostas de erro:
+## Anotações
 
 ### @ArchbaseResponseErrorCode
 
-Define um código de erro customizado para exceções:
-
-```java
-@ArchbaseResponseErrorCode("PRODUTO_NAO_ENCONTRADO")
-public class ProdutoNotFoundException extends ArchbaseRuntimeException {
-
-    public ProdutoNotFoundException(UUID id) {
-        super(HttpStatus.NOT_FOUND, "Produto não encontrado: " + id);
-    }
-}
-```
-
-**Resposta:**
-```json
-{
-  "code": "PRODUTO_NAO_ENCONTRADO",
-  "message": "Produto não encontrado: 123e4567-e89b-12d3-a456-426614174000",
-  "status": 404
-}
-```
+Na classe da exceção, define o `code` usado pelo fallback.
 
 ### @ArchbaseResponseErrorProperty
 
-Adiciona propriedades customizadas na resposta de erro:
+Em campo ou método da exceção, acrescenta uma propriedade à resposta. Atributos: `value` (nome no JSON; vazio usa o
+nome do campo ou da propriedade do getter) e `includeIfNull` (padrão `false`). Em campos, só os declarados na própria
+classe da exceção são lidos (não os herdados); em métodos, só os públicos sem parâmetros.
 
 ```java
+import br.com.archbase.error.annotations.ArchbaseResponseErrorCode;
+import br.com.archbase.error.annotations.ArchbaseResponseErrorProperty;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
+
+@ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
 @ArchbaseResponseErrorCode("ESTOQUE_INSUFICIENTE")
-public class EstoqueInsuficienteException extends ArchbaseRuntimeException {
+public class EstoqueInsuficienteException extends RuntimeException {
 
     @ArchbaseResponseErrorProperty
-    private UUID produtoId;
+    private final String produtoId;
 
-    @ArchbaseResponseErrorProperty
-    private int quantidadeSolicitada;
+    @ArchbaseResponseErrorProperty("disponivel")
+    private final int quantidadeDisponivel;
 
-    @ArchbaseResponseErrorProperty
-    private int quantidadeDisponivel;
-
-    public EstoqueInsuficienteException(UUID produtoId, int solicitada, int disponivel) {
-        super(HttpStatus.UNPROCESSABLE_ENTITY, "Estoque insuficiente");
+    public EstoqueInsuficienteException(String produtoId, int quantidadeDisponivel) {
+        super("Estoque insuficiente para o produto " + produtoId);
         this.produtoId = produtoId;
-        this.quantidadeSolicitada = solicitada;
-        this.quantidadeDisponivel = disponivel;
+        this.quantidadeDisponivel = quantidadeDisponivel;
     }
 }
 ```
 
-**Resposta:**
+Resposta: status 422 e
+
 ```json
 {
   "code": "ESTOQUE_INSUFICIENTE",
-  "message": "Estoque insuficiente",
-  "produtoId": "123e4567-e89b-12d3-a456-426614174000",
-  "quantidadeSolicitada": 100,
-  "quantidadeDisponivel": 50,
-  "status": 422
+  "message": "Estoque insuficiente para o produto 42",
+  "produtoId": "42",
+  "disponivel": 3
 }
 ```
-
----
-
-## Classes de Resposta
-
-O framework fornece classes padronizadas para respostas de erro:
-
-### ArchbaseApiErrorResponse
-
-Resposta de erro principal:
-
-```java
-public class ArchbaseApiErrorResponse {
-
-    private LocalDateTime timestamp;
-    private int status;
-    private String error;
-    private String message;
-    private String code;
-    private String path;
-    private List<ArchbaseApiFieldError> fieldErrors;
-    private List<ArchbaseApiGlobalError> globalErrors;
-}
-```
-
-### ArchbaseApiFieldError
-
-Erro específico de campo:
-
-```java
-public class ArchbaseApiFieldError {
-
-    private String field;
-    private String message;
-    private String code;
-    private Object rejectedValue;
-}
-```
-
-**Exemplo:**
-```json
-{
-  "field": "email",
-  "message": "E-mail inválido",
-  "code": "EMAIL_INVALIDO",
-  "rejectedValue": "invalid-email"
-}
-```
-
-### ArchbaseApiGlobalError
-
-Erro global (não associado a um campo específico):
-
-```java
-public class ArchbaseApiGlobalError {
-
-    private String code;
-    private String message;
-    private Map<String, Object> details;
-}
-```
-
----
-
-## Handlers Específicos
-
-O framework fornece handlers especializados para diferentes tipos de exceção:
-
-### SpringValidationArchbaseApiExceptionHandler
-
-Trata exceções de validação do Spring:
-
-```java
-// Trata automaticamente:
-// - MethodArgumentNotValidException (@Valid falha)
-// - HttpMessageNotReadableException (JSON inválido)
-// - MethodArgumentTypeMismatchException (tipo incorreto)
-```
-
-**Exemplo de resposta:**
-```json
-{
-  "fieldErrors": [
-    {
-      "field": "email",
-      "message": "must be a well-formed email address"
-    },
-    {
-      "field": "idade",
-      "message": "must be greater than or equal to 18"
-    }
-  ]
-}
-```
-
-### SpringSecurityArchbaseApiExceptionHandler
-
-Trata exceções do Spring Security:
-
-```java
-// Trata automaticamente:
-// - AccessDeniedException (sem permissão)
-// - BadCredentialsException (credenciais inválidas)
-// - AccountExpiredException (conta expirada)
-// - LockedException (conta bloqueada)
-```
-
-### ObjectOptimisticLockingFailureArchbaseApiExceptionHandler
-
-Trata conflitos de optimistic locking:
-
-```java
-// Trata: ObjectOptimisticLockingFailureException
-```
-
-**Resposta:**
-```json
-{
-  "code": "OPTIMISTIC_LOCK_ERROR",
-  "message": "Este registro foi modificado por outro usuário. Por favor, atualize e tente novamente.",
-  "status": 409
-}
-```
-
-### TypeMismatchArchbaseApiExceptionHandler
-
-Trata erros de tipo de parâmetro:
-
-```java
-// Trata: TypeMismatchException
-```
-
-**Resposta:**
-```json
-{
-  "code": "TYPE_MISMATCH",
-  "message": "Parâmetro 'idade' deve ser do tipo Integer",
-  "status": 400
-}
-```
-
-### SimpleFallbackApiExceptionHandler
-
-Handler fallback para exceções não tratadas:
-
-```java
-// Captura qualquer exceção não tratada por outros handlers
-// Retorna status 500 com mensagem genérica em produção
-```
-
----
 
 ## ArchbaseRuntimeException
 
-Exceção base para exceções customizadas:
+`br.com.archbase.error.handling.ArchbaseRuntimeException` resolve a mensagem por um `MessageSource`. Todos os
+construtores recebem o `MessageSource`:
+
+| Construtor | Status | Mensagem |
+|---|---|---|
+| `(MessageSource, String code, String message)` | 500 | `message` |
+| `(MessageSource, HttpStatus, String code, String message)` | o informado | `message` |
+| `(MessageSource, String code, Object... values)` | nenhum (cai no `@ResponseStatus` ou 500) | `messageSource.getMessage(code, values, Locale.getDefault())` |
+| `(MessageSource, HttpStatus, String code, Object... values)` | o informado | idem |
+
+O `Locale` usado é o padrão da JVM, não o da requisição.
+
+## Handler próprio
+
+Declare um bean que implemente `ArchbaseApiExceptionHandler` (`canHandle` + `handle`) ou estenda
+`AbstractArchbaseApiExceptionHandler`, que aplica `archbase.error.handling.codes`. Os handlers do módulo não têm
+`@Order`; dê `@Order` ao seu para ele ser consultado antes.
 
 ```java
-public class MinhaExceptionCustomizada extends ArchbaseRuntimeException {
+import br.com.archbase.error.handling.ArchbaseApiErrorResponse;
+import br.com.archbase.error.handling.ArchbaseErrorHandlingProperties;
+import br.com.archbase.error.handling.handler.AbstractArchbaseApiExceptionHandler;
+import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
 
-    public MinhaExceptionCustomizada(String message) {
-        super(HttpStatus.BAD_REQUEST, message);
+@Component
+@Order(0)
+public class ConflitoHandler extends AbstractArchbaseApiExceptionHandler {
+
+    public ConflitoHandler(ArchbaseErrorHandlingProperties properties) {
+        super(properties);
     }
 
-    public MinhaExceptionCustomizada(String code, String message) {
-        super(code, message);
+    @Override
+    public boolean canHandle(Throwable exception) {
+        return exception instanceof DataIntegrityViolationException;
     }
 
-    public MinhaExceptionCustomizada(String code, String message, Throwable cause) {
-        super(code, message, cause);
+    @Override
+    public ArchbaseApiErrorResponse handle(Throwable exception) {
+        return new ArchbaseApiErrorResponse(HttpStatus.CONFLICT, getErrorCode(exception), "Registro em conflito");
     }
 }
 ```
 
-**Construtores disponíveis:**
+Para trocar o fallback, declare um bean `FallbackApiExceptionHandler`: o `defaultHandler` tem
+`@ConditionalOnMissingBean` e deixa de ser criado.
 
-```java
-// Apenas mensagem
-new ArchbaseRuntimeException("Erro ocorreu");
+## Limitações
 
-// Com HTTP status
-new ArchbaseRuntimeException(HttpStatus.NOT_FOUND, "Não encontrado");
+- Só cobre `@RestController`. Exceções em `@Controller` com `@ResponseBody`, em filtros (inclusive os do Spring
+  Security, como o 401 de token inválido) e em aplicações reativas não passam por aqui.
+- Até a 3.5.0, só o `@ResponseStatus` da própria classe contava (status de `ResponseStatusException`, de
+  `ArchbaseRuntimeException` e herdado respondiam 500), todo erro saía em ERROR e a negação de `@HasPermission`
+  (`AuthorizationDeniedException`) respondia 500 em vez de 403.
 
-// Com código customizado
-new ArchbaseRuntimeException("CODIGO_ERRO", "Mensagem detalhada");
+## Próximos passos
 
-// Com causa
-new ArchbaseRuntimeException("CODIGO_ERRO", "Mensagem", exception);
-
-// Com internacionalização
-new ArchbaseRuntimeException("codigo.i18n", messageSource, locale);
-```
-
----
-
-## Próximos Passos
-
-- [Guias: Error Handling](/docs/guias/error-handling) - Padrões avançados
-- [Validation](/docs/modulos/validation) - Validação de regras
+- [Guia: tratamento de erros](/docs/guias/error-handling)
+- [archbase-validation](/docs/modulos/validation)

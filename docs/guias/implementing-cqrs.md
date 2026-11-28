@@ -5,162 +5,151 @@ sidebar_position: 1
 
 # Implementando CQRS
 
-CQRS (Command Query Responsibility Segregation) é um padrão que separa operações de escrita (Commands) de operações de leitura (Queries).
+CQRS (Command Query Responsibility Segregation) separa as operações de escrita (comandos) das de leitura
+(consultas). No Archbase, o módulo `archbase-event-driven` dá um `CommandBus` e um `QueryBus` que encaminham cada
+mensagem ao seu handler.
 
-## O Padrão CQRS
+Antes de começar, saiba o que o framework **é** e o que **não é**:
+
+- Os barramentos são **em memória e síncronos**: o handler roda na thread de quem chamou `dispatch`. Não há broker,
+  fila, retry nem transação em volta do despacho.
+- **Não há auto-configuração**: a aplicação importa `MessageBusSpringConfiguration` e aponta os pacotes com
+  `@HandlerScan`.
+- O handler é uma **classe** que implementa `CommandHandler`/`QueryHandler` e é anotada com
+  `@CommandMapping`/`@QueryMapping`. As anotações de método `@CommandHandler`, `@QueryHandler`, `@EventHandler` e
+  `@EventSubscribe` **não são lidas** por nenhum código do framework.
+
+## O padrão
 
 ![Diagrama CQRS](/img/cqrs-pattern.svg)
 
-## Command
+No Archbase o caminho de cada mensagem é este:
 
-Um Command representa uma **intenção** de mudança no sistema.
+![Pipeline de despacho do CommandBus e do QueryBus](/img/cqrs-dispatch-pipeline.svg)
+
+## 1. Dependência
+
+```xml
+<dependency>
+    <groupId>br.com.archbase</groupId>
+    <artifactId>archbase-event-driven</artifactId>
+    <version>3.5.0</version>
+</dependency>
+```
+
+O `archbase-starter-messaging` traz só os contratos (`archbase-event-driven-spec`), não os barramentos.
+
+## 2. Configuração
+
+```java
+import br.com.archbase.event.driven.bus.spring.MessageBusSpringConfiguration;
+import br.com.archbase.event.driven.spec.annotations.HandlerScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+
+@Configuration
+@Import(MessageBusSpringConfiguration.class)
+@HandlerScan(basePackages = "com.exemplo.application.handler")
+public class CqrsConfig {
+}
+```
+
+Isso registra os beans `CommandBus` e `QueryBus`, cada um com o pipeline padrão
+`[MetricsMiddleware, LoggingMiddleware]`. Não há `@EnableCQRS` nem propriedade `archbase.*` para o módulo.
+
+## 3. Comando
+
+Um comando representa uma **intenção** de mudança. Implementa `Command<R>`, em que `R` é o tipo do resultado:
 
 ```java
 package com.exemplo.application.command;
 
-import br.com.archbase.cqrs.command.Command;
-import java.util.UUID;
+import br.com.archbase.event.driven.spec.command.contracts.Command;
 
-public class CriarPedidoCommand extends Command {
+import java.util.List;
 
-    private UUID clienteId;
-    private List<ItemPedidoCommand> itens;
+public record CriarPedido(String clienteId, List<Item> itens) implements Command<String> {
 
-    public CriarPedidoCommand(UUID clienteId, List<ItemPedidoCommand> itens) {
-        this.clienteId = clienteId;
-        this.itens = itens;
+    public record Item(String produtoId, int quantidade) {
     }
-
-    public UUID getClienteId() {
-        return clienteId;
-    }
-
-    public List<ItemPedidoCommand> getItens() {
-        return itens;
-    }
-
-    public record ItemPedidoCommand(UUID produtoId, int quantidade) {}
 }
 ```
 
-## Command Handler
-
-O CommandHandler executa o Command e pode retornar um resultado.
+## 4. Handler de comando
 
 ```java
 package com.exemplo.application.handler;
 
-import br.com.archbase.cqrs.command.CommandHandler;
-import br.com.archbase.cqrs.command.CommandBus;
-import org.springframework.stereotype.Component;
+import br.com.archbase.event.driven.spec.annotations.CommandMapping;
+import br.com.archbase.event.driven.spec.command.contracts.CommandHandler;
+import com.exemplo.application.command.CriarPedido;
+import com.exemplo.application.service.PedidoService;
 
-@Component
-public class CriarPedidoHandler implements CommandHandler<CriarPedidoCommand, UUID> {
+@CommandMapping(CriarPedido.class)
+public class CriarPedidoHandler implements CommandHandler<CriarPedido, String> {
 
-    private final PedidoRepository pedidoRepository;
-    private final ClienteRepository clienteRepository;
-    private final EventPublisher eventPublisher;
+    private final PedidoService pedidoService;
+
+    public CriarPedidoHandler(PedidoService pedidoService) {
+        this.pedidoService = pedidoService;
+    }
 
     @Override
-    public UUID handle(CriarPedidoCommand command) {
-        // 1. Buscar agregados necessários
-        Cliente cliente = clienteRepository.findById(command.getClienteId())
-            .orElseThrow(() -> new ClienteNaoEncontradoException(command.getClienteId()));
-
-        // 2. Criar agregado
-        Pedido pedido = new Pedido(cliente);
-
-        // 3. Executar lógica de domínio
-        for (var item : command.getItens()) {
-            pedido.adicionarItem(item.produtoId(), item.quantidade());
-        }
-
-        // 4. Validar
-        ValidationResult validation = pedido.validate();
-        if (!validation.isValid()) {
-            throw new ValidationException(validation.getErrors());
-        }
-
-        // 5. Persistir
-        Pedido salvo = pedidoRepository.save(pedido);
-
-        // 6. Publicar eventos de domínio
-        salvo.getEvents().forEach(eventPublisher::publish);
-        salvo.clearEvents();
-
-        return salvo.getId();
+    public String handle(CriarPedido comando) {
+        return pedidoService.criar(comando.clienteId(), comando.itens());
     }
 }
 ```
 
-## Query
+Pontos que mudam o comportamento:
 
-Uma Query representa uma **consulta** ao sistema.
+- **Não anote o handler com `@Component`.** O barramento cria uma instância nova a cada despacho
+  (`AutowireCapableBeanFactory.createBean`), com injeção pelo construtor.
+- O handler é escolhido pelo **nome exato da classe** do comando. Uma subclasse de `CriarPedido` não encontra
+  handler e sai `NoHandlerFoundException`.
+- A transação fica no serviço: o `PedidoService` (um bean comum) tem o método `@Transactional` que carrega o
+  agregado, executa a regra de domínio e grava.
+
+## 5. Consulta e handler de consulta
 
 ```java
 package com.exemplo.application.query;
 
-import br.com.archbase.cqrs.query.Query;
-import java.time.LocalDateTime;
-import java.util.UUID;
+import br.com.archbase.event.driven.spec.query.contracts.Query;
 
-public class ListarPedidosQuery extends Query<List<PedidoDTO>> {
+import java.util.List;
 
-    private UUID clienteId;
-    private LocalDateTime dataInicio;
-    private LocalDateTime dataFim;
-    private StatusPedido status;
-
-    // Builder pattern para queries opcionais
-    public static ListarPedidosQuery builder() {
-        return new ListarPedidosQuery();
-    }
-
-    public ListarPedidosQuery clienteId(UUID clienteId) {
-        this.clienteId = clienteId;
-        return this;
-    }
-
-    public ListarPedidosQuery periodo(LocalDateTime inicio, LocalDateTime fim) {
-        this.dataInicio = inicio;
-        this.dataFim = fim;
-        return this;
-    }
-
-    public ListarPedidosQuery status(StatusPedido status) {
-        this.status = status;
-        return this;
-    }
-
-    // Getters...
+public record ListarPedidos(String clienteId, StatusPedido status) implements Query<List<PedidoDto>> {
 }
 ```
-
-## Query Handler
-
-O QueryHandler executa consultas otimizadas para leitura.
 
 ```java
-@Component
-public class ListarPedidosHandler implements QueryHandler<ListarPedidosQuery, List<PedidoDTO>> {
+package com.exemplo.application.handler;
 
-    private final PedidoQueryRepository queryRepository;
+import br.com.archbase.event.driven.spec.annotations.QueryMapping;
+import br.com.archbase.event.driven.spec.query.contracts.QueryHandler;
+import com.exemplo.application.query.ListarPedidos;
+
+import java.util.List;
+
+@QueryMapping(ListarPedidos.class)
+public class ListarPedidosHandler implements QueryHandler<ListarPedidos, List<PedidoDto>> {
+
+    private final PedidoConsultaRepository consultas;
+
+    public ListarPedidosHandler(PedidoConsultaRepository consultas) {
+        this.consultas = consultas;
+    }
 
     @Override
-    public List<PedidoDTO> handle(ListarPedidosQuery query) {
-        // Queries podem usar modelos otimizados para leitura
-        // (projeções, views materializadas, cache, etc)
-        return queryRepository.findPedidos(
-            query.getClienteId(),
-            query.getDataInicio(),
-            query.getDataFim(),
-            query.getStatus()
-        );
+    public List<PedidoDto> handle(ListarPedidos consulta) {
+        // Consultas podem usar modelos de leitura: projeções, views, cache
+        return consultas.listar(consulta.clienteId(), consulta.status());
     }
 }
 ```
 
-## Usando o CommandBus
+## 6. Despachando
 
 ```java
 @RestController
@@ -170,208 +159,125 @@ public class PedidoController {
     private final CommandBus commandBus;
     private final QueryBus queryBus;
 
+    public PedidoController(CommandBus commandBus, QueryBus queryBus) {
+        this.commandBus = commandBus;
+        this.queryBus = queryBus;
+    }
+
     @PostMapping
-    public ResponseEntity<PedidoResponse> criar(@RequestBody CriarPedidoRequest request) {
-        CriarPedidoCommand command = new CriarPedidoCommand(
-            request.getClienteId(),
-            request.getItens()
-        );
-
-        UUID pedidoId = commandBus.dispatch(command);
-
-        return ResponseEntity
-            .status(HttpStatus.CREATED)
-            .body(new PedidoResponse(pedidoId));
+    public ResponseEntity<String> criar(@RequestBody CriarPedido comando) {
+        String pedidoId = commandBus.dispatch(comando);
+        return ResponseEntity.status(HttpStatus.CREATED).body(pedidoId);
     }
 
     @GetMapping
-    public ResponseEntity<List<PedidoDTO>> listar(
-            @RequestParam(required = false) UUID clienteId,
-            @RequestParam(required = false) StatusPedido status) {
-
-        ListarPedidosQuery query = ListarPedidosQuery.builder()
-            .clienteId(clienteId)
-            .status(status);
-
-        List<PedidoDTO> pedidos = queryBus.dispatch(query);
-
-        return ResponseEntity.ok(pedidos);
+    public List<PedidoDto> listar(@RequestParam(required = false) String clienteId,
+                                  @RequestParam(required = false) StatusPedido status) {
+        return queryBus.dispatch(new ListarPedidos(clienteId, status));
     }
 }
 ```
 
-## Eventos de Domínio
+`CommandBus` e `QueryBus` ficam em `br.com.archbase.event.driven.spec.command.contracts` e
+`br.com.archbase.event.driven.spec.query.contracts`. A exceção lançada pelo handler chega ao controller sem ser
+embrulhada, e o tratamento de erros da aplicação (por exemplo, o `archbase-error-handling`) a converte em resposta
+HTTP.
 
-Agregados publicam eventos quando algo importante acontece.
+## 7. Reagindo a eventos
+
+O `archbase-event-driven` não liga comando a evento: publicar é responsabilidade do seu código. Há duas opções no
+framework, ambas sem broker:
+
+**`SimpleEventBus`** (`archbase-event-driven`): cada `Subscriber` registrado recebe o evento na mesma thread, sem
+ordem definida. Não é bean; registre um. Ver [archbase-event-driven › Eventos](/docs/modulos/event-driven#eventos).
+
+**`@DomainEventListener`** (`archbase-domain-driven-design`): métodos de beans anotados são chamados pelo bean
+`eventPublisher` quando um evento do tipo do primeiro parâmetro é publicado.
 
 ```java
-public class Pedido extends AggregateRoot<Pedido, UUID> {
+import br.com.archbase.ddd.domain.contracts.Event;
 
-    public void confirmar() {
-        if (!podeSerConfirmado()) {
-            throw new IllegalStateException("Pedido não pode ser confirmado");
-        }
+import java.time.LocalDateTime;
 
-        this.status = StatusPedido.CONFIRMADO;
+public record PedidoConfirmado(String pedidoId, LocalDateTime ocorridoEm) implements Event {
 
-        // Publicar evento
-        registerEvent(new PedidoConfirmadoEvent(
-            this.getId(),
-            this.clienteId,
-            this.total,
-            LocalDateTime.now()
-        ));
+    @Override
+    public LocalDateTime getEventDate() {
+        return ocorridoEm;
     }
 }
 ```
 
-## Event Handler
-
-React to domain events and trigger side effects.
-
 ```java
+import br.com.archbase.ddd.domain.annotations.DomainEventListener;
+import org.springframework.stereotype.Component;
+
 @Component
-@HandlerScan(basePackages = "com.exemplo.application.handler")
-public class PedidoEventHandler {
+public class EstoqueAoConfirmarPedido {
 
-    private final EmailService emailService;
-    private final EstoqueService estoqueService;
+    private final EstoqueService estoque;
 
-    @EventHandler
-    public void on(PedidoConfirmadoEvent event) {
-        // Enviar email de confirmação
-        emailService.enviarConfirmacao(event.getPedidoId());
-
-        // Baixar estoque
-        estoqueService.baixarEstoque(event.getItens());
+    public EstoqueAoConfirmarPedido(EstoqueService estoque) {
+        this.estoque = estoque;
     }
 
-    @EventHandler
-    public void on(PedidoCanceladoEvent event) {
-        // Devolver estoque
-        estoqueService.devolverEstoque(event.getItens());
+    @DomainEventListener(asynchronous = true)
+    public void ao(PedidoConfirmado evento) {
+        estoque.baixar(evento.pedidoId());
     }
 }
 ```
-
-## Configuração
 
 ```java
-@Configuration
-@HandlerScan(basePackages = "com.exemplo.application")
-@EnableCQRS
-public class CQRSConfig {
-
-    @Bean
-    public CommandBus commandBus() {
-        return new ArchbaseCommandBus();
-    }
-
-    @Bean
-    public QueryBus queryBus() {
-        return new ArchbaseQueryBus();
-    }
-
-    @Bean
-    public EventBus eventBus() {
-        return new ArchbaseEventBus();
-    }
-}
+// num serviço, depois de gravar
+eventPublisher.publish(new PedidoConfirmado(pedido.getId(), LocalDateTime.now()));
 ```
 
-## Boas Práticas
+O `eventPublisher` é o bean `SimpleEventPublisher`, injetado como `br.com.archbase.ddd.domain.contracts.EventPublisher`.
+Para que ele e o `EventListenerBeanPostProcessor` existam, inclua `br.com.archbase.ddd.infraestructure.events` em
+`archbase.app.component.scan` ou num `@ComponentScan`: nenhum starter varre esse pacote.
 
-### Commands
+- `asynchronous = true` roda o método fora da thread de quem publicou, no `TaskExecutor` da aplicação (o do Spring
+  Boot leva tenant e usuário pelo `TaskDecorator` do Archbase). Sem o atributo, roda na mesma thread.
+- Exceção no listener é registrada em log e não chega a quem publicou.
+- `AggregateRoot` não acumula eventos: não há `registerEvent`/`getEvents` no agregado do Archbase.
+
+## Boas práticas
+
+### Comandos
 
 | Regra | Descrição |
 |-------|-----------|
 | Nome verbal | `CriarPedido`, `AtualizarStatus`, `CancelarPedido` |
-| Imutável | Todos os campos são `final` |
-| Validação | Validar antes de executar |
+| Imutável | `record`, ou todos os campos `final` |
+| Validação | Validar entrada antes de despachar; regra de negócio no domínio |
 
-### Queries
+### Consultas
 
 | Regra | Descrição |
 |-------|-----------|
-| Nome baseado em retorno | `ListarPedidos`, `BuscarPorId`, `ContarPorStatus` |
+| Nome pelo que devolve | `ListarPedidos`, `BuscarPedido`, `ContarPorStatus` |
 | Sem efeitos colaterais | Nunca modificar estado |
-| Otimizadas | Usar projeções, DTOs, cache |
+| Otimizadas | Projeções, DTOs, cache |
 
 ### Handlers
 
 | Regra | Descrição |
 |-------|-----------|
-| Um handler por command/query | Mantenha simples |
-| Transações | Use `@Transactional` em command handlers |
-| Exceções | Trate exceções de domínio apropriadamente |
+| Um handler por comando/consulta | Use `@CommandMapping` repetido só quando o tratamento é de fato o mesmo |
+| Sem `@Component` | O barramento instancia a cada despacho |
+| Transação no serviço | O barramento não abre transação |
+| Dados sensíveis | O `LoggingMiddleware` só loga o `toString()` da mensagem em DEBUG; evite DEBUG desse logger em produção se a mensagem carrega dados pessoais |
 
-## Exemplo Completo
+## Observabilidade
 
-```java
-// 1. Command
-public record FecharCaixaCommand(
-    UUID caixaId,
-    UUID operadorId
-) extends Command<Void> {}
-
-// 2. Command Handler
-@Component
-public class FecharCaixaHandler implements CommandHandler<FecharCaixaCommand, Void> {
-
-    @Transactional
-    @Override
-    public Void handle(FecharCaixaCommand command) {
-        Caixa caixa = caixaRepository.findById(command.caixaId())
-            .orElseThrow(() -> new CaixaNaoEncontradoException(command.caixaId()));
-
-        caixa.fechar(command.operadorId());
-
-        caixaRepository.save(caixa);
-
-        return null;
-    }
-}
-
-// 3. Query
-public record ConsultarCaixaQuery(
-    UUID caixaId
-) extends Query<CaixaDTO> {}
-
-// 4. Query Handler
-@Component
-public class ConsultarCaixaHandler implements QueryHandler<ConsultarCaixaQuery, CaixaDTO> {
-
-    @Override
-    public CaixaDTO handle(ConsultarCaixaQuery query) {
-        return caixaQueryRepository.findProjectedById(query.caixaId());
-    }
-}
-
-// 5. Controller
-@RestController
-@RequestMapping("/api/v1/caixas")
-@RequiredArgsConstructor
-public class CaixaController {
-
-    private final CommandBus commandBus;
-    private final QueryBus queryBus;
-
-    @PostMapping("/{id}/fechar")
-    public ResponseEntity<Void> fechar(@PathVariable UUID id, @RequestBody FecharCaixaRequest req) {
-        commandBus.dispatch(new FecharCaixaCommand(id, req.operadorId()));
-        return ResponseEntity.ok().build();
-    }
-
-    @GetMapping("/{id}")
-    public ResponseEntity<CaixaDTO> consultar(@PathVariable UUID id) {
-        CaixaDTO caixa = queryBus.dispatch(new ConsultarCaixaQuery(id));
-        return ResponseEntity.ok(caixa);
-    }
-}
-```
+Com Micrometer no classpath (por exemplo, `spring-boot-starter-actuator`), o `MetricsMiddleware` registra
+`archbase.command.*` e `archbase.query.*`: `success`, `dispatched`, `error` (tag `exception`) e o timer `duration`
+(tag `status`), com as tags `type` e `message`. Pipelines próprios e demais detalhes em
+[archbase-event-driven › Middlewares](/docs/modulos/event-driven#middlewares).
 
 ## Próximos Passos
 
-- [Event-Driven](/docs/modulos/event-driven) - Sistema de eventos
-- [Validation](/docs/modulos/validation) - Validação de commands
+- [archbase-event-driven](/docs/modulos/event-driven) - Referência do módulo
+- [Validation](/docs/modulos/validation) - Validação de comandos
 - [Error Handling](/docs/modulos/error-handling) - Tratamento de erros

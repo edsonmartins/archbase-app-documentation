@@ -5,474 +5,295 @@ sidebar_position: 19
 
 # archbase-hypersistence
 
-Módulo de integração com [Hypersistence Utils](https://github.com/vladmihalcea/hypersistence-utils) que fornece suporte avançado a tipos Hibernate para persistência de dados complexos como JSON, arrays e ranges.
+Empacota o [Hypersistence Utils](https://github.com/vladmihalcea/hypersistence-utils) na linha certa do Hibernate que
+o Spring Boot 4.1 entrega, com um utilitário de contagem de SQL para testes. Os tipos JSON, array, range e o TSID são
+do próprio Hypersistence Utils: o módulo não os reimplementa nem os registra, só garante a dependência.
 
-## Visão Geral
+## Visão geral
 
-O módulo `archbase-hypersistence` adiciona funcionalidades avançadas de persistência ao framework Archbase:
-
-| Funcionalidade | Descrição | Banco de Dados |
-|---------------|-----------|----------------|
-| **JSON Types** | Colunas JSON/JSONB | PostgreSQL, MySQL, Oracle, H2 |
-| **Array Types** | Arrays nativos (text[], int[], uuid[]) | PostgreSQL |
-| **Range Types** | Intervalos (daterange, int4range, etc.) | PostgreSQL |
-| **Repository Otimizado** | Métodos `persist()`, `merge()`, `update()` | Todos |
-| **N+1 Detection** | Detecção de queries N+1 em testes | Todos |
-| **TSID Generator** | IDs ordenados por tempo | Todos |
+| Recurso | De onde vem | Banco |
+|---|---|---|
+| Tipos JSON (`JsonType`) | Hypersistence Utils | PostgreSQL, MySQL, Oracle, H2 |
+| Tipos array (`StringArrayType`, `IntArrayType`, `UUIDArrayType`, `ListArrayType`...) | Hypersistence Utils | só PostgreSQL |
+| Tipos range (`PostgreSQLRangeType`) | Hypersistence Utils | só PostgreSQL |
+| `PostgreSQLHStoreType`, `PostgreSQLInetType` | Hypersistence Utils | só PostgreSQL |
+| TSID (`@Tsid`) | Hypersistence Utils | todos |
+| `SQLStatementCountAssertions` | Archbase | todos (precisa do datasource-proxy) |
+| `ArchbaseHypersistenceRepository` (`persist`, `update`) | Archbase | **não ligado** — ver [abaixo](#repositório-com-persist-e-update-não-ligado) |
 
 ## Instalação
-
-### Usando o Starter (Recomendado)
 
 ```xml
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter-hypersistence</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
-### Usando apenas o módulo core
+Ou só o módulo, sem a auto-configuração:
 
 ```xml
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-hypersistence</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
+Não há BOM do Archbase: use a mesma versão em todos os módulos Archbase.
+
+O que chega:
+
+| Dependência | Escopo | Observação |
+|---|---|---|
+| `io.hypersistence:hypersistence-utils-hibernate-73` | compile | Compilado contra Hibernate 7.3/7.4; o Boot 4.1 entrega 7.4 |
+| `com.fasterxml.jackson.core:jackson-databind` (Jackson 2) | compile | É o que o `JsonType` usa internamente |
+| `org.postgresql:postgresql` | **provided** | Não chega à aplicação: declare o driver você mesmo |
+
+O `net.ttddyy:datasource-proxy`, de que o `SQLStatementCountAssertions` precisa, **não** vem.
+
+## O que é preciso ligar
+
+Nada. Os tipos do Hypersistence Utils são anotações Hibernate na entidade (`@Type(JsonType.class)` etc.) e funcionam
+assim que o jar está no classpath — inclusive sem o starter.
+
+O starter acrescenta pouco: `ArchbaseHypersistenceAutoConfiguration` (depois de `HibernateJpaAutoConfiguration`,
+com `archbase.hypersistence.enabled`, padrão `true`) registra `ArchbaseHypersistenceProperties` e escreve uma linha
+em `INFO`. Não registra tipo Hibernate, `TypeContributor`, repositório nem `DataSource`.
+
 ## Tipos JSON
 
-O tipo JSON é a funcionalidade mais utilizada do módulo. Permite armazenar estruturas complexas em colunas JSON do banco de dados.
-
-### Map como JSON
+As entidades do Archbase estendem `PersistenceEntityBase` ou `TenantPersistenceEntityBase` (não genéricas, id
+`String`).
 
 ```java
+import br.com.archbase.ddd.domain.base.TenantPersistenceEntityBase;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
 import org.hibernate.annotations.Type;
 
-@Entity
-public class ProductEntity extends TenantPersistenceEntityBase<ProductEntity, String> {
+import java.util.List;
+import java.util.Map;
 
-    private String name;
+@Entity
+@Table(name = "PRODUTO")
+public class Produto extends TenantPersistenceEntityBase {
+
+    @Column(name = "NOME")
+    private String nome;
 
     @Type(JsonType.class)
-    @Column(columnDefinition = "jsonb")
-    private Map<String, Object> metadata;
-}
-```
-
-### Lista como JSON
-
-```java
-@Entity
-public class ArticleEntity extends PersistenceEntityBase<ArticleEntity, String> {
-
-    private String title;
+    @Column(name = "METADADOS", columnDefinition = "jsonb")
+    private Map<String, Object> metadados;
 
     @Type(JsonType.class)
-    @Column(columnDefinition = "jsonb")
+    @Column(name = "TAGS", columnDefinition = "jsonb")
     private List<String> tags;
-}
-```
-
-### POJO customizado como JSON
-
-```java
-// Classe POJO para armazenar como JSON
-public class ProductDetails {
-    private String manufacturer;
-    private String model;
-    private Map<String, String> specifications;
-
-    // getters e setters
-}
-
-@Entity
-public class ProductEntity extends TenantPersistenceEntityBase<ProductEntity, String> {
 
     @Type(JsonType.class)
-    @Column(columnDefinition = "jsonb")
-    private ProductDetails details;
+    @Column(name = "DETALHES", columnDefinition = "jsonb")
+    private DetalhesProduto detalhes;   // POJO com getters/setters
 }
 ```
 
-### JsonNode (JSON dinâmico)
+Para JSON sem estrutura fixa, use `com.fasterxml.jackson.databind.JsonNode` — do **Jackson 2**, que é o que o
+`JsonType` usa, não o `tools.jackson` (Jackson 3) do Spring Boot 4.
 
-```java
-import com.fasterxml.jackson.databind.JsonNode;
+`columnDefinition = "jsonb"` é do PostgreSQL; no MySQL e no H2 use `json`.
 
-@Entity
-public class ConfigurationEntity extends PersistenceEntityBase<ConfigurationEntity, String> {
-
-    @Type(JsonType.class)
-    @Column(columnDefinition = "jsonb")
-    private JsonNode configuration;
-}
-```
-
-## Tipos Array (PostgreSQL)
-
-:::caution Atenção
-Tipos Array funcionam **apenas com PostgreSQL**. Para testes com H2, use tipos JSON.
-:::
-
-### Array de Strings
-
-```java
-import io.hypersistence.utils.hibernate.type.array.StringArrayType;
-
-@Entity
-public class EventEntity extends PersistenceEntityBase<EventEntity, String> {
-
-    @Type(StringArrayType.class)
-    @Column(columnDefinition = "text[]")
-    private String[] participants;
-}
-```
-
-### Array de Inteiros
-
-```java
-import io.hypersistence.utils.hibernate.type.array.IntArrayType;
-
-@Entity
-public class ScoreEntity extends PersistenceEntityBase<ScoreEntity, String> {
-
-    @Type(IntArrayType.class)
-    @Column(columnDefinition = "int[]")
-    private int[] scores;
-}
-```
-
-### Array de UUIDs
-
-```java
-import io.hypersistence.utils.hibernate.type.array.UUIDArrayType;
-
-@Entity
-public class RelationEntity extends PersistenceEntityBase<RelationEntity, String> {
-
-    @Type(UUIDArrayType.class)
-    @Column(columnDefinition = "uuid[]")
-    private UUID[] relatedIds;
-}
-```
-
-### Lista como Array
+## Tipos array (PostgreSQL)
 
 ```java
 import io.hypersistence.utils.hibernate.type.array.ListArrayType;
+import io.hypersistence.utils.hibernate.type.array.StringArrayType;
+import io.hypersistence.utils.hibernate.type.array.UUIDArrayType;
 
-@Entity
-public class CategoryEntity extends PersistenceEntityBase<CategoryEntity, String> {
+@Type(StringArrayType.class)
+@Column(name = "PARTICIPANTES", columnDefinition = "text[]")
+private String[] participantes;
 
-    @Type(ListArrayType.class)
-    @Column(columnDefinition = "text[]")
-    private List<String> subcategories;
-}
+@Type(UUIDArrayType.class)
+@Column(name = "RELACIONADOS", columnDefinition = "uuid[]")
+private UUID[] relacionados;
+
+@Type(ListArrayType.class)
+@Column(name = "SUBCATEGORIAS", columnDefinition = "text[]")
+private List<String> subcategorias;
 ```
 
-## Tipos Range (PostgreSQL)
+Também há `IntArrayType` (`int[]`), `LongArrayType` e outros no pacote `io.hypersistence.utils.hibernate.type.array`.
 
-:::caution Atenção
-Tipos Range funcionam **apenas com PostgreSQL**.
-:::
-
-### Range de Datas
+## Tipos range (PostgreSQL)
 
 ```java
 import io.hypersistence.utils.hibernate.type.range.PostgreSQLRangeType;
 import io.hypersistence.utils.hibernate.type.range.Range;
 
-@Entity
-public class ReservationEntity extends PersistenceEntityBase<ReservationEntity, String> {
+@Type(PostgreSQLRangeType.class)
+@Column(name = "VIGENCIA", columnDefinition = "daterange")
+private Range<LocalDate> vigencia;
 
-    @Type(PostgreSQLRangeType.class)
-    @Column(columnDefinition = "daterange")
-    private Range<LocalDate> reservationPeriod;
-}
+@Type(PostgreSQLRangeType.class)
+@Column(name = "FAIXA_ETARIA", columnDefinition = "int4range")
+private Range<Integer> faixaEtaria;
 
-// Uso
-Range<LocalDate> period = Range.closed(
-    LocalDate.of(2024, 1, 1),
-    LocalDate.of(2024, 1, 31)
-);
+// uso
+Range<LocalDate> ano = Range.closed(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31));
+Range<Integer> adultos = Range.closedOpen(18, 65);
 ```
 
-### Range de Inteiros
+O PostgreSQL normaliza `daterange` para `[início,fim)`: `Range.closed(1/1, 31/12)` volta do banco com limite
+superior `1/1` do ano seguinte. O teste do módulo (PostgreSQL 16 via Testcontainers) confere isso.
+
+## HStore e Inet (PostgreSQL)
 
 ```java
-@Entity
-public class AgeGroupEntity extends PersistenceEntityBase<AgeGroupEntity, String> {
+import io.hypersistence.utils.hibernate.type.basic.Inet;
+import io.hypersistence.utils.hibernate.type.basic.PostgreSQLHStoreType;
+import io.hypersistence.utils.hibernate.type.basic.PostgreSQLInetType;
 
-    @Type(PostgreSQLRangeType.class)
-    @Column(columnDefinition = "int4range")
-    private Range<Integer> ageRange;
-}
+@Type(PostgreSQLHStoreType.class)
+@Column(name = "ATRIBUTOS", columnDefinition = "hstore")
+private Map<String, String> atributos;      // exige a extensão hstore no banco
 
-// Uso - range semi-aberto [18, 65)
-Range<Integer> adults = Range.closedOpen(18, 65);
+@Type(PostgreSQLInetType.class)
+@Column(name = "IP_CLIENTE", columnDefinition = "inet")
+private Inet ipCliente;
 ```
 
-### Range de BigDecimal
+## TSID
 
-```java
-@Entity
-public class PriceRangeEntity extends PersistenceEntityBase<PriceRangeEntity, String> {
-
-    @Type(PostgreSQLRangeType.class)
-    @Column(columnDefinition = "numrange")
-    private Range<BigDecimal> priceRange;
-}
-```
-
-## Repository Otimizado
-
-O módulo fornece métodos de repositório mais eficientes que o `save()` padrão.
-
-### Interface do Repository
-
-```java
-public interface ProductRepository
-    extends ArchbaseJpaRepository<ProductEntity, String, Long>,
-            ArchbaseHypersistenceRepository<ProductEntity, String> {
-}
-```
-
-### Usando persist() vs save()
-
-```java
-@Service
-public class ProductService {
-
-    private final ProductRepository repository;
-
-    /**
-     * persist() é mais eficiente que save() para entidades NOVAS.
-     * Não faz SELECT antes do INSERT.
-     */
-    public ProductEntity createProduct(ProductEntity product) {
-        return repository.persist(product);
-    }
-
-    /**
-     * Para múltiplas entidades, use persistAll().
-     */
-    public List<ProductEntity> createProducts(List<ProductEntity> products) {
-        return repository.persistAll(products);
-    }
-
-    /**
-     * update() para entidades existentes.
-     */
-    public ProductEntity updateProduct(ProductEntity product) {
-        return repository.update(product);
-    }
-}
-```
-
-### Comparação de Performance
-
-| Método | Operação | SELECTs | INSERTs/UPDATEs |
-|--------|----------|---------|-----------------|
-| `save()` (novo) | INSERT | 1 | 1 |
-| `persist()` | INSERT | 0 | 1 |
-| `save()` (existente) | UPDATE | 1 | 1 |
-| `update()` | UPDATE | 0 | 1 |
-
-## Detecção de N+1 Queries
-
-Use `SQLStatementCountAssertions` em testes para detectar problemas de N+1.
-
-### Exemplo de Teste
-
-```java
-import br.com.archbase.hypersistence.util.SQLStatementCountAssertions;
-
-@SpringBootTest
-class OrderRepositoryTest {
-
-    @Autowired
-    private OrderRepository orderRepository;
-
-    @Test
-    void shouldNotHaveNPlusOneQueries() {
-        // Reset dos contadores
-        SQLStatementCountAssertions.reset();
-
-        // Executa operação que pode ter N+1
-        List<Order> orders = orderRepository.findAllWithItems();
-
-        // Verifica que apenas 1 SELECT foi executado
-        SQLStatementCountAssertions.assertSelectCount(1);
-    }
-
-    @Test
-    void shouldExecuteExactlyOneInsert() {
-        SQLStatementCountAssertions.reset();
-
-        Order order = new Order();
-        orderRepository.persist(order);
-        orderRepository.flush();
-
-        SQLStatementCountAssertions.assertInsertCount(1);
-        SQLStatementCountAssertions.assertNoSelect();
-    }
-}
-```
-
-## TSID Generator
-
-TSID (Time-Sorted Unique Identifier) é uma alternativa ao UUID que é ordenável por tempo.
-
-### Uso
+Use a anotação do Hypersistence Utils no `@Id`:
 
 ```java
 import io.hypersistence.utils.hibernate.id.Tsid;
 
 @Entity
-public class OrderEntity {
+public class Evento {
 
     @Id
     @Tsid
-    private Long id;
-
-    // ou como String
-    @Id
-    @Tsid
-    private String id;
+    private Long id;    // ou String
 }
 ```
 
-### Vantagens do TSID sobre UUID
+Isso vale para entidade que **não** estende as bases do Archbase, cujo id é um UUID `String` gerado no construtor.
+`ArchbaseTsidGenerator` é só documentação: tem retenção `SOURCE` e `@Target(ANNOTATION_TYPE)`, não pode ser posto
+em campo e não gera nada.
 
-| Característica | TSID | UUID |
-|---------------|------|------|
-| Tamanho | 8 bytes | 16 bytes |
-| String | 13 caracteres | 36 caracteres |
-| Ordenável por tempo | Sim | Não |
-| Performance em índices | Melhor | Pior |
+## Contagem de SQL em testes
 
-## Tipos PostgreSQL Específicos
-
-### HStore (Map key-value)
+`br.com.archbase.hypersistence.util.SQLStatementCountAssertions` delega ao `SQLStatementCountValidator` do
+Hypersistence Utils:
 
 ```java
-import io.hypersistence.utils.hibernate.type.basic.PostgreSQLHStoreType;
+import br.com.archbase.hypersistence.util.SQLStatementCountAssertions;
 
-@Entity
-public class MetadataEntity extends PersistenceEntityBase<MetadataEntity, String> {
+@Test
+void listaPedidosSemNMaisUm() {
+    SQLStatementCountAssertions.reset();
 
-    @Type(PostgreSQLHStoreType.class)
-    @Column(columnDefinition = "hstore")
-    private Map<String, String> attributes;
+    List<Pedido> pedidos = pedidoRepository.findAllComItens();
+    pedidos.forEach(p -> p.getItens().size());
+
+    SQLStatementCountAssertions.assertSelectCount(1);
 }
 ```
 
-### Inet (Endereços IP)
+Métodos: `reset`, `assertSelectCount`, `assertInsertCount`, `assertUpdateCount`, `assertDeleteCount`,
+`assertTotalCount`, `assertNoSelect`, `assertNoInsert`, `assertNoUpdate`, `assertNoDelete`.
+
+Só conta o que passa por um `DataSource` envolvido pelo datasource-proxy com contagem de consultas. Adicione
+`net.ttddyy:datasource-proxy` no escopo de teste e envolva o `DataSource`:
 
 ```java
-import io.hypersistence.utils.hibernate.type.basic.PostgreSQLInetType;
-import io.hypersistence.utils.hibernate.type.basic.Inet;
+@TestConfiguration
+class ContagemDeSql {
 
-@Entity
-public class AccessLogEntity extends PersistenceEntityBase<AccessLogEntity, String> {
-
-    @Type(PostgreSQLInetType.class)
-    @Column(columnDefinition = "inet")
-    private Inet clientIp;
+    @Bean
+    static BeanPostProcessor envolverDataSource() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String nome) {
+                if (bean instanceof DataSource ds && !(bean instanceof ProxyDataSource)) {
+                    return ProxyDataSourceBuilder.create(ds).countQuery().build();
+                }
+                return bean;
+            }
+        };
+    }
 }
 ```
 
-## Configuração
+O javadoc da classe sugere `spring.datasource.driver-class-name=...ProxyDataSourceBuilder`; isso não funciona,
+`ProxyDataSourceBuilder` não é um driver JDBC.
 
-### application.yml
+## Repositório com `persist` e `update`: não ligado
 
-```yaml
-archbase:
-  hypersistence:
-    enabled: true
-    json:
-      enabled: true
-    postgresql:
-      array-types-enabled: true
-      range-types-enabled: true
-      hstore-enabled: false
-      inet-enabled: false
-    repository:
-      enhanced-methods-enabled: false
-```
+`ArchbaseHypersistenceRepository<T, ID>` declara `persist`, `persistAndFlush`, `persistAll`, `merge`, `mergeAll`,
+`update`, `updateAll` e variantes `...AndFlush`, e há uma implementação (`ArchbaseHypersistenceRepositoryImpl`, que
+estende `SimpleJpaRepository`). **Nada no framework a registra**, e ela não serve para combinar com o repositório do
+Archbase:
 
-### Desabilitar o módulo
+- como fragmento do Spring Data, não serve (não tem construtor injetável);
+- como `repositoryBaseClass`, substitui a `CommonArchbaseJpaRepository`, que implementa os métodos QueryDSL, RSQL e de
+  especificação de `ArchbaseCommonJpaRepository`.
 
-```yaml
-archbase:
-  hypersistence:
-    enabled: false
-```
+Por isso `interface X extends ArchbaseCommonJpaRepository<T, String, Long>, ArchbaseHypersistenceRepository<T, String>`
+não tem caminho de implementação. E, mesmo como base, `update(entity)` é `entityManager.merge(entity)` — igual a
+`merge`, não evita o `SELECT` de uma entidade destacada.
 
-## Compatibilidade de Banco de Dados
-
-| Funcionalidade | PostgreSQL | MySQL | Oracle | H2 |
-|---------------|------------|-------|--------|-----|
-| JSON Types | jsonb/json | json | JSON/VARCHAR | json |
-| Array Types | Sim | Não | Não | Não |
-| Range Types | Sim | Não | Não | Não |
-| HStore | Sim | Não | Não | Não |
-| Inet | Sim | Não | Não | Não |
-| Repository Methods | Sim | Sim | Sim | Sim |
-| TSID | Sim | Sim | Sim | Sim |
-
-## Migração de Converters Existentes
-
-O módulo coexiste com os converters existentes do Archbase:
-
-| Converter Archbase | Hypersistence Type | Recomendação |
-|-------------------|-------------------|--------------|
-| `MonetaryAmountAttributeConverter` | `MonetaryAmountType` | Manter Archbase (1 coluna) |
-| `YearMonthConverter` | `YearMonthType` | Manter Archbase |
-| N/A | `JsonType` | Usar Hypersistence |
-| N/A | `StringArrayType` | Usar Hypersistence |
-
-## Troubleshooting
-
-### Erro: "Could not determine recommended JdbcType for Java type"
-
-**Causa**: Tipo não reconhecido pelo Hibernate.
-
-**Solução**: Verifique se a anotação `@Type` está correta e a dependência está presente.
-
-### Erro: "Array types not supported"
-
-**Causa**: Tentando usar tipos array em banco que não é PostgreSQL.
-
-**Solução**: Use tipos JSON em vez de array para H2/MySQL.
-
-### Erro em testes com H2
-
-**Causa**: H2 não suporta alguns tipos PostgreSQL específicos.
-
-**Solução**:
-1. Use tipos JSON (funcionam com H2)
-2. Ou use Testcontainers com PostgreSQL para testes de integração
+Para inserir sem o `SELECT` que o `save()` faz (as bases do Archbase começam com `version = 1`, então o Spring Data
+as trata como existentes e chama `merge`), use o `EntityManager`:
 
 ```java
-@Testcontainers
-class PostgreSQLIntegrationTest {
+@PersistenceContext
+private EntityManager em;
 
-    @Container
-    static PostgreSQLContainer<?> postgres =
-        new PostgreSQLContainer<>("postgres:15");
-
-    // seus testes aqui
+@Transactional
+public void importar(List<Produto> produtos) {
+    for (Produto p : produtos) {
+        em.persist(p);
+    }
 }
 ```
 
-## Próximos Passos
+## Propriedades
 
-- [Guias: Criando Entidades](/docs/guias/creating-entities)
-- [Módulos: Domain-Driven-Design](/docs/modulos/domain-driven-design)
-- [Módulos: Multitenancy](/docs/modulos/multitenancy)
-- [Módulos: Test Utils](/docs/modulos/test-utils)
+| Propriedade | Padrão | Efeito |
+|---|---|---|
+| `archbase.hypersistence.enabled` | `true` | `false` desliga a auto-configuração do starter (o registro das propriedades e o log). Os tipos continuam funcionando |
+| `archbase.hypersistence.json.enabled` | `true` | **Nenhum**: só aparece no log |
+| `archbase.hypersistence.postgresql.array-types-enabled` | `true` | **Nenhum**: só aparece no log |
+| `archbase.hypersistence.postgresql.range-types-enabled` | `true` | **Nenhum**: só aparece no log |
+| `archbase.hypersistence.postgresql.hstore-enabled` | `false` | **Nenhum** |
+| `archbase.hypersistence.postgresql.inet-enabled` | `false` | **Nenhum** |
+| `archbase.hypersistence.repository.enhanced-methods-enabled` | `false` | **Nenhum**: não acrescenta métodos a repositório nenhum |
+
+Pôr `json.enabled=false` não impede o uso de `JsonType`.
+
+## Conversores do `archbase-shared-kernel`
+
+O `archbase-shared-kernel` tem `AttributeConverter`s próprios (por exemplo `MonetaryAmountAttributeConverter`,
+`MonetaryAmount` → `String`, e `YearMonthConverter`, `YearMonth` → `String` ISO). Eles convivem com os tipos do
+Hypersistence Utils; escolha um por atributo. Os do shared-kernel com `autoApply = true` só valem automaticamente se o
+pacote `br.com.archbase.shared.kernel.converters` estiver no *entity scan*.
+
+## Solução de problemas
+
+| Sintoma | Causa provável |
+|---|---|
+| `Could not determine recommended JdbcType for Java type` | Falta o `@Type(...)` no atributo |
+| Erro de tipo de coluna em H2 ou MySQL | Array, range, hstore e inet são só PostgreSQL; use JSON ou Testcontainers com PostgreSQL |
+| `ClassNotFoundException: org.postgresql...` | O driver não vem com o módulo (`provided`) |
+| `SQLStatementCountAssertions` conta zero | O `DataSource` não está envolvido pelo datasource-proxy |
+| `NoSuchMethodError` em classe do Hibernate | Versão do Hibernate diferente da 7.3/7.4 esperada pelo `hypersistence-utils-hibernate-73` |
+
+## Próximos passos
+
+- [Criando Entidades](/docs/guias/creating-entities)
+- [Criando Repositories](/docs/guias/creating-repositories)
+- [Test Utils](/docs/modulos/test-utils)
