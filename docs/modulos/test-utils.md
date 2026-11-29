@@ -15,7 +15,7 @@ teste de integração (`@ArchbaseTest`). Não tem auto-configuração: são clas
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-test-utils</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -32,7 +32,7 @@ Todas as dependências do módulo são de escopo `compile`, por isso o `<scope>t
 | `lombok`, `jakarta.persistence-api` | |
 | `archbase-multitenancy`, `archbase-security` | `optional`: não chegam ao projeto, e nenhuma classe do módulo as usa |
 
-O módulo **não** traz banco de dados. Desde a 3.5.0 o H2 não chega mais à aplicação por nenhum módulo do Archbase
+O módulo **não** traz banco de dados. Desde a 4.0.0 o H2 não chega mais à aplicação por nenhum módulo do Archbase
 (antes vinha em escopo `compile` pelo `archbase-validation`). Se os testes usam H2, declare-o:
 
 ```xml
@@ -70,7 +70,7 @@ Não acrescenta `@Transactional`, `@AutoConfigureMockMvc` nem banco: use as anot
 As propriedades obrigatórias da aplicação (por exemplo `archbase.security.jwt.*`, se `archbase-security` estiver no
 classpath) continuam obrigatórias no teste — ponha-as no `application-test.properties` ou em `properties`.
 
-Até a 3.5.0 a anotação não podia ser usada: `value` e `profiles` tinham padrões diferentes (`{}` e `"test"`) e o
+Até a 3.5.1 a anotação não podia ser usada: `value` e `profiles` tinham padrões diferentes (`{}` e `"test"`) e o
 Spring recusava a anotação (`AnnotationConfigurationException: Misconfigured aliases`).
 
 ## EntityBuilder
@@ -95,7 +95,7 @@ Cliente outro = EntityBuilder.of(Cliente.class)
 
 `EntityBuilder.withDefaults(Classe.class)` pré-preenche `id`, `code` (`"DEFAULT-<timestamp>"`), `version` (`0L`) e
 `active` (`true`), cada um só quando o campo existe e é do tipo certo. O `id` é um UUID novo: como texto se o campo for
-`String` (o caso de `PersistenceEntityBase`), como `java.util.UUID` se for desse tipo. Até a 3.5.0 o `id` era sempre
+`String` (o caso de `PersistenceEntityBase`), como `java.util.UUID` se for desse tipo. Até a 3.5.1 o `id` era sempre
 `UUID`, e `build()` falhava em toda entidade com id `String`.
 
 ```java
@@ -153,7 +153,7 @@ void listaClientes() {
 }
 ```
 
-O principal implementa `java.security.Principal`, então `authentication.getName()` devolve o `username` (até a 3.5.0
+O principal implementa `java.security.Principal`, então `authentication.getName()` devolve o `username` (até a 3.5.1
 devolvia o `toString()` do record).
 
 :::warning O que a anotação não faz

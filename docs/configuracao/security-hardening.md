@@ -223,4 +223,4 @@ tempo do login.
 ## Próximos passos
 
 - [Configuração de Segurança](./security-config) — referência de todas as propriedades
-- [Atualizar para a 3.5](/docs/getting-started/upgrade-3.5) — banco e mudanças de comportamento
+- [Guia de migração para a 4.0](/docs/getting-started/migracao-4.0) — banco e mudanças de comportamento

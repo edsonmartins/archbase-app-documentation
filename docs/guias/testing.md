@@ -18,17 +18,17 @@ sobre JUnit Jupiter (versão do BOM do Spring Boot 4.1.2), AssertJ e Mockito.
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-test-utils</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
     <scope>test</scope>
 </dependency>
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-architecture-rules</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
     <scope>test</scope>
 </dependency>
 
-<!-- Banco dos testes: o Archbase não traz H2 desde a 3.5.0 -->
+<!-- Banco dos testes: o Archbase não traz H2 desde a 4.0.0 -->
 <dependency>
     <groupId>com.h2database</groupId>
     <artifactId>h2</artifactId>
@@ -43,7 +43,7 @@ sobre JUnit Jupiter (versão do BOM do Spring Boot 4.1.2), AssertJ e Mockito.
 </dependency>
 ```
 
-O H2 é só para teste. Até a 3.5.0 ele chegava a toda aplicação em escopo `compile` (pelo `archbase-validation`), e sem
+O H2 é só para teste. Até a 3.5.1 ele chegava a toda aplicação em escopo `compile` (pelo `archbase-validation`), e sem
 URL de banco configurada o Spring Boot subia com um H2 em memória em vez de falhar. Agora a aplicação declara o driver
 do banco real e, se os testes usam H2, o H2 em escopo `test`.
 

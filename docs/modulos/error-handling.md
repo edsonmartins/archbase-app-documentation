@@ -18,7 +18,7 @@ com `ArchbaseRuntimeException` ou com um handler próprio. Veja o [guia de trata
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-error-handling</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -239,7 +239,7 @@ Para trocar o fallback, declare um bean `FallbackApiExceptionHandler`: o `defaul
 
 - Só cobre `@RestController`. Exceções em `@Controller` com `@ResponseBody`, em filtros (inclusive os do Spring
   Security, como o 401 de token inválido) e em aplicações reativas não passam por aqui.
-- Até a 3.5.0, só o `@ResponseStatus` da própria classe contava (status de `ResponseStatusException`, de
+- Até a 3.5.1, só o `@ResponseStatus` da própria classe contava (status de `ResponseStatusException`, de
   `ArchbaseRuntimeException` e herdado respondiam 500), todo erro saía em ERROR e a negação de `@HasPermission`
   (`AuthorizationDeniedException`) respondia 500 em vez de 403.
 

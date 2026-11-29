@@ -12,7 +12,7 @@ tempo de execução, retorno e exceção.
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-resource-logger</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -139,7 +139,7 @@ Campos dentro de um DTO (`@RequestBody`), do retorno ou da mensagem de exceção
 
 - A resposta inteira vai para o log em INFO em todo método registrado. Use `@Logging` com parcimônia em endpoints que
   devolvem listas grandes ou dados pessoais.
-- Até a 3.5.0: `@GetMapping`/`@PostMapping` não contavam para `consumes`/`produces` (corpo e retorno saíam por
+- Até a 3.5.1: `@GetMapping`/`@PostMapping` não contavam para `consumes`/`produces` (corpo e retorno saíam por
   `toString()`); o logger padrão tinha a categoria `java.lang.String`; `@NoLogging` na classe não tinha efeito; e
   sem `Authentication` no contexto a linha de entrada era trocada por um ERROR.
 

@@ -6,7 +6,7 @@ sidebar_position: 1
 # Bem-vindo ao Archbase Framework
 
 Archbase é um framework Java para aplicações corporativas, construído sobre **Spring Boot 4.1** e **Java 25**
-(versão atual: **3.5.0**). Serve tanto para aplicações simples, com entidades JPA e CRUD, quanto para aplicações
+(versão atual: **4.0.0**). Serve tanto para aplicações simples, com entidades JPA e CRUD, quanto para aplicações
 modeladas com **DDD (Domain-Driven Design)**, com agregados, objetos de valor, portas e adaptadores.
 
 ## Características principais
@@ -66,7 +66,7 @@ O Archbase não traz driver de banco nem servidor web: declare os dois.
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 <dependency>
     <groupId>org.springframework.boot</groupId>

@@ -22,7 +22,7 @@ Normalmente os dois chegam pelo `archbase-starter-core` (ou pelo `archbase-start
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-domain-driven-design</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 

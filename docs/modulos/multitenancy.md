@@ -27,7 +27,7 @@ O `archbase-starter` já traz tudo (`archbase-starter-core` + `archbase-starter-
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter-multitenancy</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 

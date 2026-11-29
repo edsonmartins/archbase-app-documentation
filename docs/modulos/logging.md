@@ -22,7 +22,7 @@ veja [archbase-resource-logger](/docs/modulos/resource-logger).
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-logging</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -71,7 +71,7 @@ O filtro não age em health checks: caminhos com um **segmento** `health`, `read
 Fora da auto-configuração, o filtro pode ser instanciado à mão: `new CorrelationIdFilter()` ou
 `new CorrelationIdFilter("X-Meu-Header")`.
 
-:::note Mudanças na 3.5.0
+:::note Mudanças na 4.0.0
 Antes, o cabeçalho configurado só valia na resposta (o pedido era lido só pela lista fixa), e o filtro pulava
 qualquer caminho que **contivesse** `/health`, `/readiness` ou `/liveness`.
 :::
@@ -121,7 +121,7 @@ Pontos que surpreendem:
   pool de threads (jobs, consumidores), chame `clear()` ao terminar.
 - `micrometer-tracing` é dependência opcional do pom, mas nada no módulo a usa: `traceId`/`spanId` só entram no MDC
   por `setTracingContext`.
-- Até a 3.5.0, depois de cada chamada com pares o MDC era apagado inteiro (só `correlationId`, `traceId` e `spanId`
+- Até a 3.5.1, depois de cada chamada com pares o MDC era apagado inteiro (só `correlationId`, `traceId` e `spanId`
   eram repostos), e o que a aplicação tinha posto nele se perdia.
 
 ### Job fora de requisição HTTP

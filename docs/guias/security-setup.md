@@ -5,7 +5,7 @@ sidebar_position: 7
 
 # Guia de Segurança
 
-Do zero até endpoints protegidos com `archbase-security` 3.5.0: dependência, propriedades, login, anotações,
+Do zero até endpoints protegidos com `archbase-security` 4.0.0: dependência, propriedades, login, anotações,
 concessão de permissões, endpoints públicos e testes. A referência completa do módulo está em
 [archbase-security](/docs/modulos/security).
 
@@ -21,7 +21,7 @@ Você **não** escreve controller de login, refresh, logout, reset de senha nem 
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -336,7 +336,7 @@ administrativos: com o padrão `archbase.security.admin-endpoints.policy=permit`
 | Fluxo | Endpoint | Observação |
 |---|---|---|
 | Esqueci a senha | `POST /api/v1/auth/sendResetPasswordEmail/{email}` e `POST /api/v1/auth/resetPassword` (`email`, `passwordResetToken`, `newPassword`) | Código de 8 dígitos, 1 hora. O e-mail é enviado pela sua implementação de `ArchbaseEmailService` — o bean padrão lança `UnsupportedOperationException` |
-| Troca autenticada | `PATCH /api/v1/user` (`currentPassword`, `newPassword`, `confirmationPassword`) | Recusa responde **400** com a mensagem (antes da 3.5.0, 500). Não desloga, salvo com `password-change.revoke-sessions=true` |
+| Troca autenticada | `PATCH /api/v1/user` (`currentPassword`, `newPassword`, `confirmationPassword`) | Recusa responde **400** com a mensagem (antes da 4.0.0, 500). Não desloga, salvo com `password-change.revoke-sessions=true` |
 
 A política de força (`archbase.security.password.*`) vem inteiramente desligada.
 

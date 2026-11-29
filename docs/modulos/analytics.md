@@ -18,7 +18,7 @@ que a aplicação implementa.
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter-analytics</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -199,6 +199,6 @@ ambiente real, use `secret-validation=fail`.
 ## Jackson 3
 
 O minter e os dois controllers usam `tools.jackson.databind.ObjectMapper`. O starter passa o mapper da aplicação
-(o `jsonMapper` do Spring Boot 4) ou, sem ele, um `JsonMapper` padrão. Até a 3.5.0 o módulo usava Jackson 2: com
+(o `jsonMapper` do Spring Boot 4) ou, sem ele, um `JsonMapper` padrão. Até a 3.5.1 o módulo usava Jackson 2: com
 `enabled=true` a aplicação não subia sem um `ObjectMapper` do Jackson 2 declarado à mão, e as consultas salvas não
 funcionavam mesmo assim. Se a aplicação declarou esse bean só por causa do analytics, ele pode ser removido.

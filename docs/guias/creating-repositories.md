@@ -55,7 +55,7 @@ archbase.app.jpa.entities=com.exemplo.vendas.dominio
 ```
 
 Uma aplicação que declara `@EntityScan` ou `@EnableJpaRepositories` decide os pacotes, e o pacote padrão não é
-acrescentado. Até a 3.5.0 o pacote da aplicação não entrava sozinho e `archbase.app.jpa.repositories` não registrava
+acrescentado. Até a 3.5.1 o pacote da aplicação não entrava sozinho e `archbase.app.jpa.repositories` não registrava
 nenhum repositório.
 
 O starter registra esses repositórios com `repositoryBaseClass = CommonArchbaseJpaRepository`, a classe que implementa

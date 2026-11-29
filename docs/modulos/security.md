@@ -32,7 +32,7 @@ O caminho normal é o starter completo (core + segurança + multitenancy):
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -77,7 +77,7 @@ Consequências que orientam tudo:
   **ignorados** — o endpoint fica protegido apenas pela cadeia de filtros. Endpoint público vai na
   `archbase.security.whitelist`.
 
-A negação de uma anotação chega ao cliente como **403 `ACCESS_DENIED`** (pelo `archbase-error-handling`; antes da
+A negação de uma anotação chega ao cliente como **403 `ACCESS_DENIED`** (pelo `archbase-error-handling`; até a
 3.5.0, com o Spring Security 7, respondia 500).
 
 ---
@@ -278,7 +278,7 @@ banco, não um ID token OIDC. Com MFA, vêm só `mfa_required` e `challenge_toke
 Um e-mail em N tenants são N linhas de usuário, cada uma com a sua senha. O login resolve o tenant assim: `tenantId`
 do corpo tem precedência; sem ele, o tenant da única linha com aquele e-mail; e-mail em vários tenants responde
 `400 TENANT_SELECTION_REQUIRED`. **`X-TENANT-ID` não entra nessa busca** — mande `tenantId` no corpo. A sessão do
-Hibernate do login é aberta já no tenant resolvido (antes da 3.5.0, quem não era do tenant padrão recebia 401 sem
+Hibernate do login é aberta já no tenant resolvido (antes da 4.0.0, quem não era do tenant padrão recebia 401 sem
 `X-TENANT-ID`). Para rotular os tenants na descoberta e na resposta, registre um `ArchbaseTenantInfoResolver`.
 
 ### Erros do login
@@ -301,7 +301,7 @@ Hibernate do login é aberta já no tenant resolvido (antes da 3.5.0, quem não 
   `archbase.security.logout.url` ou desligue com `archbase.security.logout.enabled=false`.
 - **Troca autenticada de senha**: `PATCH /api/v1/user` com `currentPassword`, `newPassword` e `confirmationPassword`.
   Senha atual errada, confirmação diferente, senha fora da política ou conta de IdP externo respondem **400** com a
-  mensagem (`ArchbasePasswordChangeRejectedException`; antes da 3.5.0, 500). Não desloga, salvo com
+  mensagem (`ArchbasePasswordChangeRejectedException`; antes da 4.0.0, 500). Não desloga, salvo com
   `archbase.security.password-change.revoke-sessions=true`.
 - O envio de e-mail (reset, ativação de token de API) é da aplicação: implemente `ArchbaseEmailService`. O bean padrão
   lança `UnsupportedOperationException`.
@@ -411,7 +411,7 @@ que falta, no dialeto em uso — só comandos aditivos (`archbase.security.schem
 **depois** do `EntityManagerFactory`: com `spring.jpa.hibernate.ddl-auto=validate`, o que falta derruba a subida antes,
 e o DDL precisa ser aplicado à mão. `SEGURANCA_EVENTO`, `SEGURANCA_REVISAO` e `SEGURANCA_ACAO_DEPENDENCIA` são exigidas
 pelo `validate` mesmo com a trilha desligada. Quem usa Flyway com PostgreSQL tem o `R__archbase_security_schema.sql`,
-aplicado pelo `archbase-starter-flyway`. Detalhes em [Atualizar para a 3.5](/docs/getting-started/upgrade-3.5#1-banco).
+aplicado pelo `archbase-starter-flyway`. Detalhes em [Guia de migração para a 4.0](/docs/getting-started/migracao-4.0#1-banco).
 
 ---
 

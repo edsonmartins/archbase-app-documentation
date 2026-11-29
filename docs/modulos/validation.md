@@ -20,7 +20,7 @@ Duas coisas num módulo só:
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-validation</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -197,7 +197,7 @@ como `List<String>`, com `combine(...)`), não o contrato `br.com.archbase.ddd.d
 
 ## archbase-validation-ddd-model
 
-Módulo separado com regras ArchUnit (`ArchbaseRules`) para o modelo de domínio. **Não use**: na 3.5.0 os predicados
+Módulo separado com regras ArchUnit (`ArchbaseRules`) para o modelo de domínio. **Não use**: na 4.0.0 os predicados ainda
 não selecionam campo nenhum, e a regra falha sempre com "failed to check any classes" (ou passa sem examinar nada, se
 `failOnEmptyShould` estiver desligado). As regras equivalentes que funcionam são `ArchbaseAggregateRules` e
 `ArchbaseDddRules`, do [archbase-architecture-rules](/docs/modulos/architecture-rules).

@@ -27,7 +27,7 @@ login próprio do Archbase. O token do IdP prova **quem** é a pessoa; **o que**
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-security-oidc</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
