@@ -15,7 +15,7 @@ gateway e regras ArchUnit de fronteira.
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-modular-monolith</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -236,7 +236,7 @@ ModuleBoundaryRules.modulesShouldNotAccessOtherModulesInternals("com.acme.app.mo
   `base` e só acusa acesso ao `..internal..` de **outro** módulo.
 
 :::note ArchUnit 1.4.2
-Até a 3.5.0 o módulo declarava ArchUnit 1.0.1, que não lê bytecode Java 25: as regras falhavam com
+Até a 3.5.1 o módulo declarava ArchUnit 1.0.1, que não lê bytecode Java 25: as regras falhavam com
 "failed to check any classes" ou, com `allowEmptyShould`, passavam sem examinar nada. Com 1.4.2 elas examinam as
 classes de fato — ao atualizar, podem aparecer violações que antes passavam despercebidas.
 :::

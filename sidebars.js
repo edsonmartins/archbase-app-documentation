@@ -10,7 +10,7 @@ const sidebars = {
         'getting-started/installation',
         'getting-started/quick-start',
         'getting-started/project-structure',
-        'getting-started/upgrade-3.5',
+        'getting-started/migracao-4.0',
       ],
     },
     {

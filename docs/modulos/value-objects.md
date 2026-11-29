@@ -16,7 +16,7 @@ Nenhum starter traz este módulo; declare-o:
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-value-objects</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -252,7 +252,7 @@ archbase.shared.crypto.key=${ARCHBASE_SHARED_CRYPTO_KEY}
 
 - Com a chave, gravam AES-GCM com IV aleatório por valor e prefixo `v2:`, e leem também o formato anterior. Cada linha
   passa ao formato novo na próxima gravação; não há migração em lote.
-- **Sem `archbase.shared.crypto.key`, gravam como antes da 3.5**: AES/CBC com IV zerado e uma chave fixa no
+- **Sem `archbase.shared.crypto.key`, gravam como até a 3.5.1**: AES/CBC com IV zerado e uma chave fixa no
   código-fonte, que qualquer um com o código decifra. É mantido só por compatibilidade, com um aviso no log no
   primeiro uso. Configure a chave.
 - Fora do Spring, a chave vem da propriedade de sistema de mesmo nome, da variável `ARCHBASE_SHARED_CRYPTO_KEY` ou do

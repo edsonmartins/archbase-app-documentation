@@ -11,7 +11,7 @@ Este guia mostra como adicionar o Archbase Framework a um projeto Spring Boot e 
 
 | Archbase | Spring Boot | Java | Build |
 |----------|-------------|------|-------|
-| 3.5.0 | 4.1.x (o framework é construído com 4.1.2) | 25 | Maven 3.6+ ou Gradle |
+| 4.0.0 | 4.1.x (o framework é construído com 4.1.2) | 25 | Maven 3.6+ ou Gradle |
 
 A linha 1.x fica na branch `V1` do repositório e não é coberta por esta documentação.
 
@@ -41,7 +41,7 @@ Starters opcionais, fora do `archbase-starter`: `archbase-starter-hypersistence`
 ```xml title="pom.xml"
 <properties>
     <java.version>25</java.version>
-    <archbase.version>3.5.0</archbase.version>
+    <archbase.version>4.0.0</archbase.version>
 </properties>
 
 <dependencies>
@@ -67,7 +67,7 @@ Starters opcionais, fora do `archbase-starter`: `archbase-starter-hypersistence`
 ```
 
 :::caution H2 não vem mais junto
-Até a 3.5.0 o `archbase-validation` trazia o H2 em escopo `compile`; sem `spring.datasource.url`, a aplicação subia
+Até a 3.5.1 o `archbase-validation` trazia o H2 em escopo `compile`; sem `spring.datasource.url`, a aplicação subia
 com um banco em memória em vez de falhar. Agora o driver é responsabilidade da aplicação. Quem usa H2 em teste
 declara `com.h2database:h2` com `<scope>test</scope>`.
 :::
@@ -82,7 +82,7 @@ java {
 }
 
 dependencies {
-    implementation 'br.com.archbase:archbase-starter:3.5.0'
+    implementation 'br.com.archbase:archbase-starter:4.0.0'
     implementation 'org.springframework.boot:spring-boot-starter-web'
     runtimeOnly 'org.postgresql:postgresql'
 }
@@ -147,7 +147,7 @@ archbase:
 Entidades e repositórios no pacote da classe com `@SpringBootApplication` (e nos subpacotes) são registrados sozinhos,
 com a implementação `CommonArchbaseJpaRepository`, que é a que sustenta os métodos extras de
 `ArchbaseCommonJpaRepository`. Para pacotes fora dele, informe-os em `archbase.app.jpa.entities` e
-`archbase.app.jpa.repositories` (com a propriedade, só os pacotes listados valem). Até a 3.5.0 era preciso informar
+`archbase.app.jpa.repositories` (com a propriedade, só os pacotes listados valem). Até a 3.5.1 era preciso informar
 sempre: o `@EntityScan` do starter fazia o Spring Boot parar de varrer o pacote da aplicação. Quem prefere anotação
 declara o equivalente, e aí o pacote padrão não é acrescentado:
 
@@ -171,21 +171,21 @@ Os starters são a forma recomendada. Módulos avulsos também podem ser declara
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-event-driven</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 
 <!-- Objetos de valor brasileiros (nenhum starter traz) -->
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-value-objects</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 
 <!-- Regras de arquitetura para testes -->
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-architecture-rules</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -232,7 +232,7 @@ propriedade ou a anotação, só os pacotes informados valem.
 :::
 
 :::danger `Failed to determine a suitable driver class`
-Não há driver nem `spring.datasource.url`. Desde a 3.5.0 o H2 não vem mais junto.
+Não há driver nem `spring.datasource.url`. Desde a 4.0.0 o H2 não vem mais junto.
 :::
 
 ## Próximos passos

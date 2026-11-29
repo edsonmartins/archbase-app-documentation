@@ -17,7 +17,7 @@ agregados e os estilos declarados com as anotações de [archbase-architecture](
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-architecture-rules</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -27,7 +27,7 @@ Traz Taikai, `archunit` e `archunit-junit5` 1.4.2, `archbase-domain-driven-desig
 `archbase-shared-kernel` são opcionais (não vêm junto).
 
 :::warning Versão do ArchUnit
-O pom raiz gerencia `archunit` em 1.4.2. Até a 3.5.0 gerenciava 1.0.1, que não lê bytecode Java 25: importava zero
+O pom raiz gerencia `archunit` em 1.4.2. Até a 3.5.1 gerenciava 1.0.1, que não lê bytecode Java 25: importava zero
 classes e as regras **passavam sem examinar nada**. Se o seu projeto fixa outra versão (ou outra dependência traz uma
 antiga), confira com:
 
@@ -121,7 +121,7 @@ métodos estáticos de `ArchbaseDddRules` (ver [Regras avulsas](#regras-avulsas)
   `@RequirePersona`, se o nome contiver `Public`, ou se todos os métodos públicos tiverem uma das anotações acima.
 
 `@PermitAll`, `@RolesAllowed` e `@Secured` **não contam**: o Archbase só liga a segurança de método `prePost`, então
-essas anotações são ignoradas e o endpoint fica protegido só pela cadeia de filtros. Até a 3.5.0 a regra de método
+essas anotações são ignoradas e o endpoint fica protegido só pela cadeia de filtros. Até a 3.5.1 a regra de método
 aceitava `@PermitAll`, e a de classe só passava com uma anotação ignorada ou com `Public` no nome.
 
 Note que a regra de método vale também para controllers com `Public` no nome: um controller público precisa de
@@ -249,7 +249,7 @@ ArchbaseArchitectureRules.forNamespace("com.acme.app")
   agregado. Por isso fica fora de `withAllRules()`.
 - `ExampleArchitectureTest` (pacote `examples`) está em `src/main` com `@Disabled`; serve só de leitura.
 - O módulo `archbase-validation-ddd-model` (`ArchbaseRules`) tem predicados antigos para o modelo de agregados que,
-  na 3.5.0, não selecionam campo nenhum e falham com "failed to check any classes". Use `withAggregateRules()`.
+  na 4.0.0, não selecionam campo nenhum e falham com "failed to check any classes". Use `withAggregateRules()`.
 
 ## Boas práticas
 

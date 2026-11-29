@@ -22,7 +22,7 @@ tenant).
     <dependency>
         <groupId>br.com.archbase</groupId>
         <artifactId>archbase-starter-core</artifactId>
-        <version>3.5.0</version>
+        <version>4.0.0</version>
     </dependency>
     <dependency>
         <groupId>org.springframework.boot</groupId>

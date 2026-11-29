@@ -20,7 +20,7 @@ transação e devolve um ACK por operação.
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter-offline-sync</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -35,7 +35,7 @@ sempre que está no classpath (`ArchbaseOfflineSyncPackagesAutoConfiguration` e
 | `@EnableJpaRepositories`, só se o repositório ainda não existe | `ProcessedSyncOperationRepository`, quando a aplicação declarou o próprio `@EnableJpaRepositories` |
 | `@ConditionalOnMissingBean(AppVersionGate.class)` | `archbaseDefaultAppVersionGate`, que aceita qualquer versão |
 
-A entidade e o repositório do módulo **somam** aos da aplicação. Até a 3.5.0 o starter declarava `@EntityScan` e
+A entidade e o repositório do módulo **somam** aos da aplicação. Até a 3.5.1 o starter declarava `@EntityScan` e
 `@EnableJpaRepositories` próprios, e adicioná-lo fazia sumir os repositórios da aplicação.
 
 ### Sem o starter
@@ -105,7 +105,7 @@ class VisitCheckInHandler implements SyncOperationHandler {
   incompatível), `SyncRejectedException` (erro de negócio terminal). Qualquer outra `RuntimeException` vira `FAILED`.
 - `SyncHandlerResult.version(v)` devolve ao cliente a nova versão; `SyncHandlerResult.ok()`, sem versão.
 - `op.payload` é um `JsonNode` do **Jackson 2** (`com.fasterxml.jackson.databind.JsonNode`), lido também pelo
-  Jackson 3 que o Spring MVC do Boot 4 usa no corpo da requisição. Até a 3.5.0 o Jackson 3 não construía esse tipo e
+  Jackson 3 que o Spring MVC do Boot 4 usa no corpo da requisição. Até a 3.5.1 o Jackson 3 não construía esse tipo e
   todo lote com `payload` era recusado com 400 antes de chegar ao handler.
 - Os handlers são indexados por `type()`. Dois handlers com o mesmo tipo não são recusados: o último vence.
 - `SyncConflictSupport` traz três verificações que lançam a exceção certa: `checkVersion` (versão base diferente →
@@ -190,8 +190,8 @@ Aplique o script `db/archbase-offline-sync/V001__processed_sync_operation.sql` (
 aplicação, renumerando para a sua sequência — ele fica fora das locations do Flyway. Chave primária
 `(tenant_id, operation_id)`, `status` restrito a `PROCESSED`/`SKIPPED`.
 
-:::warning Script copiado antes da 3.5.0
-Até a 3.5.0 o `V001` não criava a coluna `user_id`, que a entidade `ProcessedSyncOperation` mapeia desde a 3.0.10:
+:::warning Script copiado antes da 4.0.0
+Até a 3.5.1 o `V001` não criava a coluna `user_id`, que a entidade `ProcessedSyncOperation` mapeia desde a 3.0.10:
 o `INSERT` do registro falhava e nenhuma operação chegava a `PROCESSED` (com
 `spring.jpa.hibernate.ddl-auto=validate`, a aplicação nem subia). O script atual já a cria. Se você copiou o antigo,
 acrescente uma migração:

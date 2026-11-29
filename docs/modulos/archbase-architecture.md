@@ -16,7 +16,7 @@ auto-configuração. Quem verifica as anotações são as regras de
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-architecture</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -127,7 +127,7 @@ void hexagonal() {
 | `HEXAGONAL` | `@Application` ou porta que depende de adaptador; `@PrimaryAdapter` que depende de `@SecondaryAdapter` e vice-versa (`@Adapter` genérico fica isento) |
 
 Tipo sem anotação na cadeia é ignorado: ligar a regra num projeto sem as anotações não acusa nada. A regra também
-depende de o ArchUnit ler as classes — com ArchUnit 1.0.1 (gerenciado até a 3.5.0) nada é importado em Java 25 e tudo
+depende de o ArchUnit ler as classes — com ArchUnit 1.0.1 (gerenciado até a 3.5.1) nada é importado em Java 25 e tudo
 passa; o framework gerencia 1.4.2. Veja [archbase-architecture-rules](/docs/modulos/architecture-rules#instalação).
 
 ## Metadados para ferramentas

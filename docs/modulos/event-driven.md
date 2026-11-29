@@ -18,7 +18,7 @@ Os contratos (interfaces e anotações) estão em `archbase-event-driven-spec`; 
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-event-driven</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
 </dependency>
 ```
 
@@ -303,7 +303,7 @@ Nada no módulo grava, lê ou retransmite eventos de outbox. Para usar a entidad
 - Sem barramento assíncrono, retry ou transação em torno do despacho. Se o comando precisa de transação, chame do
   handler um serviço `@Transactional`.
 - O roteamento é pelo nome exato da classe; não há despacho por hierarquia.
-- Até a 3.5.0, o `CommandBus` recebia o pipeline de consultas, o `MetricsMiddleware` não registrava métrica alguma, o
+- Até a 3.5.1, o `CommandBus` recebia o pipeline de consultas, o `MetricsMiddleware` não registrava métrica alguma, o
   `LoggingMiddleware` logava em INFO o `toString()` de toda mensagem e resultado, e `asynchronous = true` em
   `@DomainEventListener` rodava na thread de quem publicou.
 

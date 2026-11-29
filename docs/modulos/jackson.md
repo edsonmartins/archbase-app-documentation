@@ -13,7 +13,7 @@ abaixo.
 
 ## Jackson 3 e Jackson 2
 
-O Archbase 3.5 roda sobre o Spring Boot 4, que configura o **Jackson 3** (pacotes `tools.jackson.*`, `JsonMapper`).
+O Archbase 4.0 roda sobre o Spring Boot 4, que configura o **Jackson 3** (pacotes `tools.jackson.*`, `JsonMapper`).
 Os módulos do framework que leem ou escrevem JSON usam o Jackson 3. As anotações continuam no pacote
 `com.fasterxml.jackson.annotation` (`@JsonValue`, `@JsonCreator`, `@JsonIgnore`...), compartilhadas pelas duas versões.
 
