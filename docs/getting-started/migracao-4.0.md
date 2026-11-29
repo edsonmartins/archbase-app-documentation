@@ -11,7 +11,7 @@ O número major vem das mudanças de comportamento acumuladas desde a 3.4: vári
 configuração. Este guia vale para quem vem de qualquer 3.x; cada mudança diz a versão em que saiu (**3.5.0** e
 **3.5.1** já publicadas, o resto na **4.0.0**). Quem vem da 2.x começa por `deployment/upgrade-2.x-para-3.x.md`.
 
-A lista completa, item a item, está em
+As notas de cada versão publicada estão nas [releases do GitHub](https://github.com/edsonmartins/archbase-app-framework/releases). A lista completa, item a item, está em
 [deployment/upgrade-3.x-para-4.0.md](https://github.com/edsonmartins/archbase-app-framework/blob/main/deployment/upgrade-3.x-para-4.0.md).
 
 ## O que há de novo
