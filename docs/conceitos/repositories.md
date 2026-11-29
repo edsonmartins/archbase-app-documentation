@@ -47,7 +47,8 @@ Os três parâmetros: tipo da entidade, tipo do id (`String` nas bases `Persiste
 ### Registro
 
 A implementação `CommonArchbaseJpaRepository` é obrigatória para os métodos extras. O `archbase-starter-core` a aplica
-aos pacotes de `archbase.app.jpa.repositories`:
+aos repositórios do pacote da aplicação (o da classe com `@SpringBootApplication`) ou, se informados, aos pacotes de
+`archbase.app.jpa.repositories`:
 
 ```yaml
 archbase:

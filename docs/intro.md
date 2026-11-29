@@ -151,9 +151,9 @@ archbase:
       allow-credentials: true
 ```
 
-`archbase.app.jpa.entities` e `archbase.app.jpa.repositories` são necessárias porque o starter declara as
-entidades e os repositórios de segurança, e com isso o Spring Boot deixa de varrer os pacotes da aplicação sozinho.
-O passo a passo completo está no [Quick Start](/docs/getting-started/quick-start).
+Entidades e repositórios no pacote da classe com `@SpringBootApplication` (e nos subpacotes) são encontrados sozinhos;
+`archbase.app.jpa.entities` e `archbase.app.jpa.repositories` só são precisas para pacotes fora dele. O passo a passo
+completo está no [Quick Start](/docs/getting-started/quick-start).
 
 :::warning Antes de produção
 Os padrões de segurança preservam o comportamento de versões anteriores e deixam várias proteções desligadas

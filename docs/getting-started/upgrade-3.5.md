@@ -91,6 +91,14 @@ passa a ser aplicada, logout que revoga de fato, token de API gravado só como h
   e o `spring-boot-starter-validation`.
 - `archbase.web.mvc.enabled=false` não leva mais a segurança junto.
 - `archbase-starter-offline-sync` não tira mais da aplicação as entidades e os repositórios dela.
+- `archbase-offline-sync`: `POST /api/v1/sync/operations` volta a aceitar lote com `payload` no Boot 4 (antes, 400
+  antes do handler), e o script `V001` passa a criar a coluna `user_id` — quem copiou o antigo acrescenta
+  `ALTER TABLE processed_sync_operation ADD COLUMN user_id VARCHAR(64);`.
+- **Entidades e repositórios do pacote da aplicação passam a ser registrados sem configuração.** Antes, sem
+  `archbase.app.jpa.*`, eles não existiam (o `@EntityScan` do starter fazia o Spring Boot parar de varrer o pacote),
+  e `archbase.app.jpa.repositories` não registrava nenhum repositório. Quem declara `@EntityScan` /
+  `@EnableJpaRepositories` próprios não muda; para manter o comportamento anterior,
+  `archbase.app.jpa.include-application-package=false`.
 - `archbase-starter-messaging` numa aplicação web volta a subir.
 - **O driver H2 deixa de vir por tabela.** Sem URL de banco, o Spring Boot subia um H2 em memória em vez de falhar.
   Quem usa H2 sem declará-lo: acrescente `com.h2database:h2` (escopo `test`, se for só teste).

@@ -106,9 +106,12 @@ archbase:
       key: ${ARCHBASE_CRYPTO_KEY}                 # Base64 de 16/24/32 bytes; vazia, ativar MFA falha
 ```
 
-O starter declara as entidades e os repositórios de segurança; por isso o Spring Boot não varre mais os pacotes da
-aplicação sozinho, e `archbase.app.jpa.entities` / `archbase.app.jpa.repositories` (ou `@EntityScan` /
-`@EnableJpaRepositories(repositoryBaseClass = CommonArchbaseJpaRepository.class)`) são necessárias.
+O starter declara as entidades e os repositórios de segurança, e com isso o Spring Boot deixaria de varrer o pacote da
+aplicação; o starter acrescenta esse pacote (o da classe com `@SpringBootApplication`). `archbase.app.jpa.entities` /
+`archbase.app.jpa.repositories` substituem o padrão pelos pacotes listados; `@EntityScan` /
+`@EnableJpaRepositories` na aplicação também; `archbase.app.jpa.include-application-package=false` desliga o padrão.
+Se um repositório desses pacotes já estiver registrado (pelo Boot ou pela aplicação), o starter não registra nada de
+novo.
 
 Os padrões de segurança preservam o comportamento de versões anteriores e deixam várias proteções desligadas. Antes
 de ir para produção, veja a [configuração de segurança](/docs/configuracao/security-config).
@@ -216,7 +219,9 @@ Falta uma das propriedades obrigatórias (`archbase.security.jwt.*`, `archbase.s
 
 ### Repositório da aplicação não é encontrado
 
-Os pacotes não estão em `archbase.app.jpa.repositories` (nem em `@EnableJpaRepositories`).
+O repositório está fora do pacote da classe com `@SpringBootApplication` e não foi listado em
+`archbase.app.jpa.repositories` (nem em `@EnableJpaRepositories`), ou a aplicação desligou o padrão com
+`archbase.app.jpa.include-application-package=false`.
 
 ### Nenhuma permissão aparece no cadastro
 

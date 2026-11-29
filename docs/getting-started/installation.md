@@ -144,11 +144,12 @@ archbase:
     scan-packages: com.minhaempresa.minhaapp
 ```
 
-O `archbase-starter-core` declara o pacote das entidades de segurança com `@EntityScan`, e o starter de segurança
-declara os repositórios dela. Com isso o Spring Boot deixa de varrer os pacotes da aplicação por conta própria:
-informe os seus em `archbase.app.jpa.entities` e `archbase.app.jpa.repositories`. Cada interface encontrada ali vira
-um repositório com a implementação `CommonArchbaseJpaRepository`, que é a que sustenta os métodos extras de
-`ArchbaseCommonJpaRepository`. Quem prefere anotação declara o equivalente:
+Entidades e repositórios no pacote da classe com `@SpringBootApplication` (e nos subpacotes) são registrados sozinhos,
+com a implementação `CommonArchbaseJpaRepository`, que é a que sustenta os métodos extras de
+`ArchbaseCommonJpaRepository`. Para pacotes fora dele, informe-os em `archbase.app.jpa.entities` e
+`archbase.app.jpa.repositories` (com a propriedade, só os pacotes listados valem). Até a 3.5.0 era preciso informar
+sempre: o `@EntityScan` do starter fazia o Spring Boot parar de varrer o pacote da aplicação. Quem prefere anotação
+declara o equivalente, e aí o pacote padrão não é acrescentado:
 
 ```java
 @SpringBootApplication
@@ -225,8 +226,9 @@ Falta uma das propriedades obrigatórias de JWT, whitelist ou CORS. Todas estão
 :::
 
 :::danger `Not a managed type` ou repositório da aplicação não encontrado
-Os pacotes da aplicação não estão em `archbase.app.jpa.entities` / `archbase.app.jpa.repositories` (ou em
-`@EntityScan` / `@EnableJpaRepositories`).
+A entidade ou o repositório está fora do pacote da classe com `@SpringBootApplication` e não foi listado em
+`archbase.app.jpa.entities` / `archbase.app.jpa.repositories` (ou em `@EntityScan` / `@EnableJpaRepositories`). Com a
+propriedade ou a anotação, só os pacotes informados valem.
 :::
 
 :::danger `Failed to determine a suitable driver class`

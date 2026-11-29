@@ -58,18 +58,11 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: true
-
-archbase:
-  app:
-    jpa:
-      entities: com.exemplo.domain
-      repositories: com.exemplo.repository
 ```
 
-O starter declara um `@EntityScan` próprio, e por isso o Spring Boot deixa de procurar entidades no pacote da
-aplicação: `archbase.app.jpa.entities` informa onde estão as suas. `archbase.app.jpa.repositories` registra cada
-interface do pacote com a implementação `CommonArchbaseJpaRepository`, necessária para os métodos extras de
-`ArchbaseCommonJpaRepository`.
+Entidades e repositórios abaixo do pacote da classe principal (`com.exemplo`) são registrados sozinhos, com a
+implementação `CommonArchbaseJpaRepository`, necessária para os métodos extras de `ArchbaseCommonJpaRepository`.
+Se ficarem em outro pacote, informe-os em `archbase.app.jpa.entities` e `archbase.app.jpa.repositories`.
 
 ## Criar uma entidade
 

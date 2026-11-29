@@ -46,13 +46,17 @@ public interface PedidoRepository extends ArchbaseCommonJpaRepository<Pedido, St
 
 ### Registro
 
-Com o `archbase-starter-core`, liste o pacote em `archbase.app.jpa.repositories` (e o das entidades em
-`archbase.app.jpa.entities`):
+Com o `archbase-starter-core`, repositórios e entidades no pacote da classe com `@SpringBootApplication` (e nos
+subpacotes) são registrados sozinhos. Para pacotes fora dele, liste-os — com a propriedade, só os pacotes listados valem:
 
 ```properties
 archbase.app.jpa.repositories=com.exemplo.vendas.repositorio
 archbase.app.jpa.entities=com.exemplo.vendas.dominio
 ```
+
+Uma aplicação que declara `@EntityScan` ou `@EnableJpaRepositories` decide os pacotes, e o pacote padrão não é
+acrescentado. Até a 3.5.0 o pacote da aplicação não entrava sozinho e `archbase.app.jpa.repositories` não registrava
+nenhum repositório.
 
 O starter registra esses repositórios com `repositoryBaseClass = CommonArchbaseJpaRepository`, a classe que implementa
 os métodos extras. Sem o starter:
@@ -243,7 +247,7 @@ Em controllers próprios, aplique `ArchbasePageableGuard.guard(pageable)`.
 
 | Prática | Por quê |
 |---|---|
-| Interface no pacote do domínio, listado em `archbase.app.jpa.repositories` | O starter só registra o que está lá |
+| Repositório abaixo do pacote da aplicação, ou num pacote listado em `archbase.app.jpa.repositories` | O starter só registra o que está nesses pacotes |
 | RSQL com listas configuradas para filtro do cliente | Sem lista, o cliente pode filtrar por qualquer atributo |
 | `EntityManager.persist` para inserção em massa | Evita o `SELECT` de cada `save()` |
 | Condição de tenant explícita em SQL nativo | O `@TenantId` não chega ao SQL nativo |

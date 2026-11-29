@@ -143,8 +143,8 @@ public interface PedidoRepository extends ArchbaseCommonJpaRepository<Pedido, St
 }
 ```
 
-O `archbase-starter-core` registra os repositórios dos pacotes listados em `archbase.app.jpa.repositories` com
-`repositoryBaseClass = CommonArchbaseJpaRepository`. Sem o starter, declare:
+O `archbase-starter-core` registra os repositórios do pacote da aplicação (ou dos pacotes listados em
+`archbase.app.jpa.repositories`) com `repositoryBaseClass = CommonArchbaseJpaRepository`. Sem o starter, declare:
 
 ```java
 @EnableJpaRepositories(basePackages = "com.minhaempresa.repositorio",

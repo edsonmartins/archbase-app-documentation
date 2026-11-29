@@ -70,8 +70,9 @@ public class Cliente extends TenantPersistenceEntityBase {
 O construtor protegido sem argumentos é exigido pelo JPA e também gera um id novo — o Hibernate o sobrescreve com o
 valor do banco ao carregar.
 
-Para a entidade ser encontrada, o pacote precisa estar no *entity scan*: com o `archbase-starter-core`, liste-o em
-`archbase.app.jpa.entities` (ou use `@EntityScan`).
+Para a entidade ser encontrada, o pacote precisa estar no *entity scan*. Com o `archbase-starter-core`, o pacote da
+classe com `@SpringBootApplication` (e os subpacotes) já está; outro pacote vai em `archbase.app.jpa.entities` (ou em
+`@EntityScan`).
 
 ### O que é preenchido sozinho
 

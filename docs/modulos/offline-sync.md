@@ -104,6 +104,9 @@ class VisitCheckInHandler implements SyncOperationHandler {
   não a capture: `SyncSkippedException` (já aplicado, nada a fazer), `SyncConflictException` (versão ou estado
   incompatível), `SyncRejectedException` (erro de negócio terminal). Qualquer outra `RuntimeException` vira `FAILED`.
 - `SyncHandlerResult.version(v)` devolve ao cliente a nova versão; `SyncHandlerResult.ok()`, sem versão.
+- `op.payload` é um `JsonNode` do **Jackson 2** (`com.fasterxml.jackson.databind.JsonNode`), lido também pelo
+  Jackson 3 que o Spring MVC do Boot 4 usa no corpo da requisição. Até a 3.5.0 o Jackson 3 não construía esse tipo e
+  todo lote com `payload` era recusado com 400 antes de chegar ao handler.
 - Os handlers são indexados por `type()`. Dois handlers com o mesmo tipo não são recusados: o último vence.
 - `SyncConflictSupport` traz três verificações que lançam a exceção certa: `checkVersion` (versão base diferente →
   `CONFLICT`), `checkNotDeleted` (registro já apagado → `SKIPPED`) e `checkLww` (last-write-wins: data do cliente
@@ -187,11 +190,11 @@ Aplique o script `db/archbase-offline-sync/V001__processed_sync_operation.sql` (
 aplicação, renumerando para a sua sequência — ele fica fora das locations do Flyway. Chave primária
 `(tenant_id, operation_id)`, `status` restrito a `PROCESSED`/`SKIPPED`.
 
-:::danger Falta a coluna `user_id` no script
-A entidade `ProcessedSyncOperation` mapeia `user_id VARCHAR(64)`, mas o `V001` do módulo não a cria. Com o script
-como está, o `INSERT` do registro falha e nenhuma operação chega a `PROCESSED` (com
-`spring.jpa.hibernate.ddl-auto=validate`, a aplicação nem sobe). Acrescente a coluna na sua
-migração:
+:::warning Script copiado antes da 3.5.0
+Até a 3.5.0 o `V001` não criava a coluna `user_id`, que a entidade `ProcessedSyncOperation` mapeia desde a 3.0.10:
+o `INSERT` do registro falhava e nenhuma operação chegava a `PROCESSED` (com
+`spring.jpa.hibernate.ddl-auto=validate`, a aplicação nem subia). O script atual já a cria. Se você copiou o antigo,
+acrescente uma migração:
 
 ```sql
 ALTER TABLE processed_sync_operation ADD COLUMN user_id VARCHAR(64);

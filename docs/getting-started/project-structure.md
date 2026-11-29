@@ -72,8 +72,9 @@ config/
 └── BarramentoConfig.java      # opcional: @Import(MessageBusSpringConfiguration.class) + @HandlerScan
 ```
 
-Com essa estrutura, `archbase.app.jpa.entities` e `archbase.app.jpa.repositories` apontam para
-`...adapter.out.persistence`.
+Com a classe principal na raiz dessa estrutura, as entidades e os repositórios de `...adapter.out.persistence` são
+encontrados sozinhos; `archbase.app.jpa.entities` e `archbase.app.jpa.repositories` só são precisas se ficarem fora
+dela.
 
 :::tip Projeto simples
 Para CRUD sem modelo de domínio separado, a estrutura do [Quick Start](/docs/getting-started/quick-start)
