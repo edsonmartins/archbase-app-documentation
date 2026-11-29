@@ -78,6 +78,11 @@ const config = {
             position: 'left',
           },
           {
+            href: 'https://github.com/edsonmartins/archbase-app-framework/releases',
+            label: 'Releases',
+            position: 'right',
+          },
+          {
             href: 'https://github.com/edsonmartins/archbase-app-framework',
             label: 'GitHub',
             position: 'right',
@@ -129,6 +134,10 @@ const config = {
               {
                 label: 'GitHub',
                 href: 'https://github.com/edsonmartins/archbase-app-framework',
+              },
+              {
+                label: 'Releases e notas de versão',
+                href: 'https://github.com/edsonmartins/archbase-app-framework/releases',
               },
             ],
           },

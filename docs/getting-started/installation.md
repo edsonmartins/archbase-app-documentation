@@ -18,6 +18,10 @@ A linha 1.x fica na branch `V1` do repositório e não é coberta por esta docum
 Não há BOM do Archbase: o pom raiz herda do `spring-boot-starter-parent` e cada artefato `br.com.archbase` é
 declarado com a versão explícita. Use a **mesma versão** em todos os módulos Archbase da aplicação.
 
+As versões publicadas, com as notas de cada uma, estão nas
+[releases do GitHub](https://github.com/edsonmartins/archbase-app-framework/releases); para trocar de versão, veja o
+[Guia de migração para a 4.0](/docs/getting-started/migracao-4.0).
+
 ## Escolha o starter
 
 | Starter | O que traz | Quando usar |

@@ -6,7 +6,7 @@ sidebar_position: 1
 # Bem-vindo ao Archbase Framework
 
 Archbase é um framework Java para aplicações corporativas, construído sobre **Spring Boot 4.1** e **Java 25**
-(versão atual: **4.0.0**). Serve tanto para aplicações simples, com entidades JPA e CRUD, quanto para aplicações
+(versão atual: **4.0.0**; notas de cada versão nas [releases do GitHub](https://github.com/edsonmartins/archbase-app-framework/releases)). Serve tanto para aplicações simples, com entidades JPA e CRUD, quanto para aplicações
 modeladas com **DDD (Domain-Driven Design)**, com agregados, objetos de valor, portas e adaptadores.
 
 ## Características principais
