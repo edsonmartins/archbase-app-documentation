@@ -5,443 +5,367 @@ sidebar_position: 8
 
 # Testes
 
-O Archbase fornece utilitários para facilitar testes de entidades, repositórios e serviços.
+Como testar uma aplicação Archbase em cada camada: domínio sem Spring, serviços com mocks, integração com o contexto
+real, segurança com login de verdade e arquitetura com regras ArchUnit. O ferramental vem de
+[archbase-test-utils](/docs/modulos/test-utils) e [archbase-architecture-rules](/docs/modulos/architecture-rules),
+sobre JUnit Jupiter (versão do BOM do Spring Boot 4.1.2), AssertJ e Mockito.
 
-## Estrutura de Testes
+![Camadas de teste e a ferramenta de cada uma](/img/testing-layers.svg)
 
+## Dependências
+
+```xml
+<dependency>
+    <groupId>br.com.archbase</groupId>
+    <artifactId>archbase-test-utils</artifactId>
+    <version>3.5.0</version>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>br.com.archbase</groupId>
+    <artifactId>archbase-architecture-rules</artifactId>
+    <version>3.5.0</version>
+    <scope>test</scope>
+</dependency>
+
+<!-- Banco dos testes: o Archbase não traz H2 desde a 3.5.0 -->
+<dependency>
+    <groupId>com.h2database</groupId>
+    <artifactId>h2</artifactId>
+    <scope>test</scope>
+</dependency>
+
+<!-- MockMvc com @AutoConfigureMockMvc: no Spring Boot 4 fica num módulo próprio -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-webmvc-test</artifactId>
+    <scope>test</scope>
+</dependency>
 ```
-src/test/java/
-├── domain/                    # Testes de domínio
-│   ├── entity/
-│   │   ├── ClienteTest.java
-│   │   └── PedidoTest.java
-│   └── valueobject/
-│       └── MoneyTest.java
-├── application/               # Testes de aplicação
-│   ├── command/
-│   └── query/
-└── infrastructure/            # Testes de infraestrutura
-    └── persistence/
-        └── PedidoRepositoryTest.java
-```
 
-## Testes de Domínio
+O H2 é só para teste. Até a 3.5.0 ele chegava a toda aplicação em escopo `compile` (pelo `archbase-validation`), e sem
+URL de banco configurada o Spring Boot subia com um H2 em memória em vez de falhar. Agora a aplicação declara o driver
+do banco real e, se os testes usam H2, o H2 em escopo `test`.
 
-### Testando Entidades
+## Testes de domínio
+
+Entidades de domínio estendem `DomainEntityBase<T>` e implementam `validate()`, que devolve um `ValidationResult`
+(`isValid()`, `getErrors()` com `ValidationError` — `getField()`, `getMessage()`, `getCode()`). As bases JPA
+(`PersistenceEntityBase`, `TenantPersistenceEntityBase`) não declaram `validate()`.
 
 ```java
-package com.exemplo.domain.entity;
-
-import org.junit.jupiter.api.Test;
+import br.com.archbase.ddd.domain.contracts.ValidationError;
+import br.com.archbase.ddd.domain.contracts.ValidationResult;
 import org.junit.jupiter.api.DisplayName;
-import static org.assertj.core.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
-@DisplayName("Testes de Entidade Cliente")
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 class ClienteTest {
 
     @Test
-    @DisplayName("Deve criar cliente válido")
-    void deveCriarClienteValido() {
-        // Given
-        String nome = "João Silva";
-        String email = "joao@example.com";
-        String cpf = "12345678900";
+    @DisplayName("cliente sem nome é inválido")
+    void clienteSemNome() {
+        Cliente cliente = new Cliente("", "email@example.com");
 
-        // When
-        Cliente cliente = new Cliente(nome, email, cpf);
-
-        // Then
-        assertThat(cliente.getNome()).isEqualTo(nome);
-        assertThat(cliente.getEmail()).isEqualTo(email);
-        assertThat(cliente.getCpf()).isEqualTo(cpf);
-        assertThat(cliente.isAtivo()).isTrue();
-    }
-
-    @Test
-    @DisplayName("Não deve criar cliente com nome vazio")
-    void naoDeveCriarClienteComNomeVazio() {
-        // Given
-        Cliente cliente = new Cliente("", "email@example.com", "12345678900");
-
-        // When
         ValidationResult result = cliente.validate();
 
-        // Then
         assertThat(result.isValid()).isFalse();
-        assertThat(result.getErrors("nome"))
-            .contains("Nome é obrigatório");
+        assertThat(result.getErrors())
+            .extracting(ValidationError::getField)
+            .contains("nome");
     }
 
     @Test
-    @DisplayName("Deve desativar cliente sem pedidos em aberto")
-    void deveDesativarCliente() {
-        // Given
-        Cliente cliente = new Cliente("João", "joao@example.com", "12345678900");
-        cliente.setPossuiPedidosEmAberto(false);
+    @DisplayName("não desativa cliente com pedidos em aberto")
+    void naoDesativaComPedidosEmAberto() {
+        Cliente cliente = new Cliente("João", "joao@example.com");
+        cliente.registrarPedidoEmAberto();
 
-        // When
-        cliente.desativar();
-
-        // Then
-        assertThat(cliente.isAtivo()).isFalse();
-    }
-
-    @Test
-    @DisplayName("Não deve desativar cliente com pedidos em aberto")
-    void naoDeveDesativarClienteComPedidosEmAberto() {
-        // Given
-        Cliente cliente = new Cliente("João", "joao@example.com", "12345678900");
-        cliente.setPossuiPedidosEmAberto(true);
-
-        // When/Then
-        assertThatThrownBy(() -> cliente.desativar())
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("não pode ser desativado");
+        assertThatThrownBy(cliente::desativar)
+            .isInstanceOf(IllegalStateException.class);
     }
 }
 ```
 
-### Testando Value Objects
+`Cliente`, `registrarPedidoEmAberto()` e `desativar()` são da aplicação. Para montar estado sem passar pelo construtor,
+use `EntityBuilder` (atribui campos por reflexão) ou registre fábricas com `EntityFixture`:
 
 ```java
-@DisplayName("Testes de Value Object Money")
-class MoneyTest {
+import br.com.archbase.test.builder.EntityBuilder;
 
-    @Test
-    @DisplayName("Deve criar money com valor válido")
-    void deveCriarMoney() {
-        Money money = Money.reais(100.50);
-
-        assertThat(money.getValor()).isEqualByComparingTo("100.50");
-    }
-
-    @Test
-    @DisplayName("Não deve criar money com valor negativo")
-    void naoDeveCriarMoneyNegativo() {
-        assertThatThrownBy(() -> Money.of(BigDecimal.valueOf(-10)))
-            .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    @DisplayName("Deve somar money")
-    void deveSomar() {
-        Money m1 = Money.reais(100);
-        Money m2 = Money.reais(50);
-
-        Money resultado = m1.soma(m2);
-
-        assertThat(resultado).isEqualByComparingTo(Money.reais(150));
-    }
-
-    @Test
-    @DisplayName("Money deve ser value object")
-    void moneyDeveSerValueObject() {
-        Money m1 = Money.reais(100);
-        Money m2 = Money.reais(100);
-
-        assertThat(m1).isEqualTo(m2);
-        assertThat(m1.hashCode()).isEqualTo(m2.hashCode());
-    }
-}
+Produto produto = EntityBuilder.withDefaults(Produto.class)   // id, code, version, active quando existirem
+        .set("nome", "Produto Teste")
+        .set("preco", new BigDecimal("10.00"))
+        .build();
 ```
 
-## Testes de Repositório
+Value objects se testam do mesmo jeito: construção válida, recusa de valor inválido e igualdade por valor
+(`equals`/`hashCode`).
+
+## Testes de serviço (Mockito)
 
 ```java
-@DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@TestPropertySource(properties = {
-    "spring.datasource.url=jdbc:h2:mem:testdb",
-    "spring.jpa.hibernate.ddl-auto=create-drop"
-})
-class PedidoRepositoryTest {
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
-    @Autowired
-    private TestEntityManager entityManager;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
-    @Autowired
-    private PedidoRepository pedidoRepository;
-
-    @Test
-    void deveSalvarPedido() {
-        // Given
-        Pedido pedido = new Pedido(UUID.randomUUID());
-        pedido.adicionarItem(criarProduto(), 2);
-
-        // When
-        Pedido salvo = pedidoRepository.save(pedido);
-
-        // Then
-        assertThat(salvo.getId()).isNotNull();
-        assertThat(salvo.getStatus()).isEqualTo(StatusPedido.CRIADO);
-    }
-
-    @Test
-    void deveBuscarPorCliente() {
-        // Given
-        UUID clienteId = UUID.randomUUID();
-        Pedido pedido1 = criarPedido(clienteId);
-        Pedido pedido2 = criarPedido(clienteId);
-
-        entityManager.persist(pedido1);
-        entityManager.persist(pedido2);
-
-        // When
-        List<Pedido> pedidos = pedidoRepository.findByClienteId(clienteId);
-
-        // Then
-        assertThat(pedidos).hasSize(2);
-    }
-
-    @Test
-    void deveContarPorStatus() {
-        // Given
-        Pedido pedido = criarPedido(UUID.randomUUID());
-        pedido.confirmar();
-        entityManager.persist(pedido);
-
-        // When
-        long count = pedidoRepository.countByStatus(StatusPedido.CONFIRMADO);
-
-        // Then
-        assertThat(count).isGreaterThan(0);
-    }
-
-    private Produto criarProduto() {
-        Produto produto = new Produto();
-        produto.setNome("Produto Teste");
-        produto.setPreco(BigDecimal.TEN);
-        return produto;
-    }
-
-    private Pedido criarPedido(UUID clienteId) {
-        Pedido pedido = new Pedido(clienteId);
-        pedido.adicionarItem(criarProduto(), 1);
-        return pedido;
-    }
-}
-```
-
-## Testes de Integração
-
-```java
-@SpringBootTest
-@AutoConfigureMockMvc
-@Transactional
-class PedidoControllerIntegrationTest {
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @Autowired
-    private PedidoRepository pedidoRepository;
-
-    @Autowired
-    private ClienteRepository clienteRepository;
-
-    @Test
-    @WithMockUser(username = "teste", roles = {"USER"})
-    void deveCriarPedido() throws Exception {
-        // Given
-        UUID clienteId = UUID.randomUUID();
-        Cliente cliente = new Cliente("João", "joao@teste.com", "12345678900");
-        clienteRepository.save(cliente);
-
-        String requestJson = """
-            {
-                "clienteId": "%s",
-                "itens": [
-                    {"produtoId": "prod-1", "quantidade": 2}
-                ]
-            }
-            """.formatted(clienteId);
-
-        // When/Then
-        mockMvc.perform(post("/api/v1/pedidos")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(requestJson))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.id").exists())
-            .andExpect(jsonPath("$.status").value("CRIADO"));
-    }
-
-    @Test
-    void deveRetornar401SemAutenticacao() throws Exception {
-        mockMvc.perform(get("/api/v1/pedidos"))
-            .andExpect(status().isUnauthorized());
-    }
-}
-```
-
-## Mockando Repositórios
-
-```java
 @ExtendWith(MockitoExtension.class)
 class PedidoServiceTest {
 
     @Mock
-    private PedidoRepository pedidoRepository;
+    PedidoRepository pedidoRepository;
 
     @Mock
-    private ClienteRepository clienteRepository;
+    ClienteRepository clienteRepository;
 
     @InjectMocks
-    private PedidoService pedidoService;
+    PedidoService pedidoService;
 
     @Test
-    void deveCriarPedidoQuandoClienteExiste() {
-        // Given
-        UUID clienteId = UUID.randomUUID();
-        Cliente cliente = new Cliente("João", "joao@teste.com", "12345678900");
+    void criaPedidoQuandoClienteExiste() {
+        when(clienteRepository.findById("c-1")).thenReturn(Optional.of(new Cliente("João", "joao@teste.com")));
+        when(pedidoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        when(clienteRepository.findById(clienteId))
-            .thenReturn(Optional.of(cliente));
+        pedidoService.criar(new CriarPedido("c-1", List.of()));
 
-        when(pedidoRepository.save(any()))
-            .thenAnswer(invocation -> invocation.getArgument(0));
-
-        CriarPedidoCommand command = new CriarPedidoCommand(clienteId, List.of());
-
-        // When
-        UUID pedidoId = pedidoService.criar(command);
-
-        // Then
-        assertThat(pedidoId).isNotNull();
         verify(pedidoRepository).save(any(Pedido.class));
     }
-
-    @Test
-    void deveLancarExcecaoQuandoClienteNaoExiste() {
-        // Given
-        UUID clienteId = UUID.randomUUID();
-        when(clienteRepository.findById(clienteId))
-            .thenReturn(Optional.empty());
-
-        CriarPedidoCommand command = new CriarPedidoCommand(clienteId, List.of());
-
-        // When/Then
-        assertThatThrownBy(() -> pedidoService.criar(command))
-            .isInstanceOf(ClienteNaoEncontradoException.class);
-    }
 }
 ```
 
-## Testando com Multi-Tenancy
+Teste com mock não exercita JPA, tenant, filtros de segurança nem `@Transactional`; os defeitos que só aparecem em
+tempo de execução precisam do teste de integração.
+
+## Testes de integração
+
+`@ArchbaseTest` é `@SpringBootTest` + `@ActiveProfiles("test")`. Ele não traz banco nem configuração: o contexto sobe
+com as mesmas exigências da aplicação. Com `archbase-security` no classpath, as propriedades sem padrão
+(`archbase.security.jwt.*`, `whitelist`, `cors.*`) são obrigatórias também no teste — sem elas o contexto não sobe.
+
+```properties title="src/test/resources/application-test.properties"
+spring.datasource.url=jdbc:h2:mem:app-test;DB_CLOSE_DELAY=-1
+spring.jpa.hibernate.ddl-auto=create-drop
+
+archbase.security.jwt.secret-key=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+archbase.security.jwt.token-expiration=3600000
+archbase.security.jwt.refresh-expiration=86400000
+archbase.security.whitelist=
+archbase.security.cors.allowed-origins=*
+archbase.security.cors.allowed-methods=*
+archbase.security.cors.allowed-headers=*
+archbase.security.cors.allow-credentials=false
+archbase.app.tenant.default.id=tenant-teste
+```
+
+A chave do exemplo é só de teste (Base64 de 32 bytes). Em produção gere com `openssl rand -base64 48`.
 
 ```java
-@SpringBootTest
-@AutoConfigureMockMvc
-class MultiTenancyTest {
+import br.com.archbase.query.rsql.jpa.ArchbaseRSQLJPASupport;
+import br.com.archbase.test.ArchbaseTest;
+import org.springframework.data.jpa.domain.Specification;
+
+@ArchbaseTest(classes = MinhaAplicacao.class)
+class PedidoRepositoryIT {
 
     @Autowired
-    private MockMvc mockMvc;
+    PedidoRepository pedidoRepository;
 
     @Test
-    @WithMockTenant(tenantId = "tenant-1")
-    void deveIsolarDadosPorTenant() throws Exception {
-        // Criar produto para tenant-1
-        mockMvc.perform(post("/api/v1/produtos")
-                .header("X-Tenant-ID", "tenant-1")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"nome\": \"Produto Tenant 1\"}"))
-            .andExpect(status().isCreated());
+    void filtraPorClienteComRsql() {
+        pedidoRepository.save(new Pedido("c-1"));
+        pedidoRepository.save(new Pedido("c-1"));
+        pedidoRepository.save(new Pedido("c-2"));
 
-        // Tentar buscar com tenant-2 não deve retornar
-        mockMvc.perform(get("/api/v1/produtos")
-                .header("X-Tenant-ID", "tenant-2"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.content").isEmpty());
+        Specification<Pedido> spec = ArchbaseRSQLJPASupport.toSpecification("clienteId==c-1");
+
+        assertThat(pedidoRepository.findAll(spec)).hasSize(2);
     }
 }
 ```
 
-## Testando Segurança
+O filtro vai por RSQL em vez de `findByClienteId`: as regras DDD de `archbase-architecture-rules` recusam métodos
+derivados e `@Query` no repositório.
 
-```java
-@SpringBootTest
-@AutoConfigureMockMvc
-class SecurityTest {
+`@DataJpaTest` não vem com `spring-boot-starter-test` no Spring Boot 4 (fica num módulo de teste separado) e não é o
+caminho usado nos testes do próprio framework, que sobem o contexto com `@SpringBootTest` e H2.
 
-    @Autowired
-    private MockMvc mockMvc;
+### Testcontainers
 
-    @Autowired
-    private JwtTokenProvider tokenProvider;
-
-    @Test
-    void endpointProtegidoRequerAutenticacao() {
-        mockMvc.perform(get("/api/v1/pedidos"))
-            .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void usuarioComPermissaoPodeAcessar() throws Exception {
-        Usuario usuario = criarUsuarioComPermissao("VIEW", "PEDIDO");
-        String token = tokenProvider.generateToken(usuario);
-
-        mockMvc.perform(get("/api/v1/pedidos")
-                .header("Authorization", "Bearer " + token))
-            .andExpect(status().isOk());
-    }
-
-    @Test
-    void usuarioSemPermissaoNaoPodeAcessar() throws Exception {
-        Usuario usuario = criarUsuarioComPermissao("CREATE", "PEDIDO");
-        String token = tokenProvider.generateToken(usuario);
-
-        mockMvc.perform(delete("/api/v1/pedidos/123")
-                .header("Authorization", "Bearer " + token))
-            .andExpect(status().isForbidden());
-    }
-
-    private Usuario criarUsuarioComPermissao(String action, String resource) {
-        // Criar usuário para teste...
-    }
-}
-```
-
-## Testcontainers
+Para o banco real, troque a URL por um container (dependências `org.testcontainers` declaradas pela aplicação):
 
 ```java
 @Testcontainers
-@SpringBootTest
-class PostgresIntegrationTest {
+@ArchbaseTest(classes = MinhaAplicacao.class)
+class PostgresIT {
 
     @Container
-    static PostgreSQLContainer<?> postgres =
-        new PostgreSQLContainer<>("postgres:16")
-            .withDatabaseName("testdb")
-            .withUsername("test")
-            .withPassword("test");
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16");
 
     @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
+    static void datasource(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
     }
+}
+```
+
+## Testando segurança
+
+Todos os endpoints exigem autenticação por padrão (`anyRequest().authenticated()`), e `@HasPermission` é avaliado
+contra o usuário e as permissões gravados no banco. Há dois caminhos, que testam coisas diferentes:
+
+| Caminho | Serve para | Não serve para |
+|---|---|---|
+| `@WithMockArchbaseUser(roles = ...)` | Código que só olha autoridades: `@PreAuthorize("hasRole(...)")` | `@HasPermission`: o principal não é `UserEntity`, e a avaliação **nega** |
+| Login real em `/api/v1/auth/authenticate` | `@HasPermission`, tenant do token, refresh, logout | — |
+
+`@WithMockUser` do Spring tem a mesma limitação de `@WithMockArchbaseUser`.
+
+```java
+import br.com.archbase.security.persistence.UserEntity;
+import br.com.archbase.security.repository.UserJpaRepository;
+import br.com.archbase.test.ArchbaseTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@ArchbaseTest(classes = MinhaAplicacao.class)
+@AutoConfigureMockMvc
+class PedidoSegurancaIT {
+
+    @Autowired MockMvc mockMvc;
+    @Autowired UserJpaRepository userRepository;
+    @Autowired PasswordEncoder passwordEncoder;
+
+    final ObjectMapper json = new ObjectMapper();
+
+    @BeforeEach
+    void usuario() {
+        UserEntity user = UserEntity.builder()
+                .id(UUID.randomUUID().toString())
+                .createEntityDate(LocalDateTime.now())
+                .name("Usuário de Teste")
+                .description("Usuário de Teste")
+                .email("usuario@acme.com")
+                .userName("usuario@acme.com")
+                .password(passwordEncoder.encode("senha-de-teste"))
+                .isAdministrator(false)
+                .accountDeactivated(false)
+                .accountLocked(false)
+                .changePasswordOnNextLogin(false)
+                .passwordNeverExpires(true)
+                .allowPasswordChange(true)
+                .allowMultipleLogins(true)
+                .unlimitedAccessHours(true)
+                .build();
+        user.setTenantId("tenant-teste");
+        userRepository.save(user);
+        // conceda aqui as permissões do recurso (perfil/grupo) que o teste exige
+    }
 
     @Test
-    void devePersistirDadosNoPostgres() {
-        // Teste com PostgreSQL real
+    void semTokenDa401() throws Exception {
+        mockMvc.perform(get("/api/v1/pedidos")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void semPermissaoDa403() throws Exception {
+        mockMvc.perform(get("/api/v1/pedidos").header("Authorization", "Bearer " + login()))
+                .andExpect(status().isForbidden());
+    }
+
+    private String login() throws Exception {
+        var resposta = mockMvc.perform(post("/api/v1/auth/authenticate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(
+                                Map.of("email", "usuario@acme.com", "password", "senha-de-teste"))))
+                .andExpect(status().isOk())
+                .andReturn();
+        return json.readTree(resposta.getResponse().getContentAsString()).get("access_token").asText();
     }
 }
 ```
 
-## Boas Práticas
+`UserEntity.isAdministrator(true)` libera tudo — útil para testar o fluxo, inútil para testar a permissão. O
+`ObjectMapper` é o do Jackson 3 (`tools.jackson.databind`), o que o Spring Boot 4 configura.
+
+## Testando multi-tenancy
+
+O tenant da requisição vem do token (o do usuário que fez login) ou do cabeçalho `X-TENANT-ID`; fora de requisição,
+de `ArchbaseTenantContext.setTenantId(...)`. Não existe anotação de tenant simulado no Archbase.
+
+Um teste de isolamento só prova alguma coisa se olhar **de qual tenant** o dado vem, não só quem o acessa: grave em
+um tenant e confira que o outro não lê.
+
+```java
+@Test
+void tenantsNaoSeEnxergam() {
+    emTenant("tenant-a", () -> produtoRepository.save(new Produto("Só do A")));
+
+    long noB = emTenant("tenant-b", () -> produtoRepository.count());
+
+    assertThat(noB).isZero();
+}
+
+private <T> T emTenant(String tenant, Supplier<T> acao) {
+    ArchbaseTenantContext.setTenantId(tenant);
+    try {
+        return acao.get();
+    } finally {
+        ArchbaseTenantContext.clear();
+    }
+}
+```
+
+O tenant do Hibernate é lido quando a sessão **abre**. Por isso o teste acima não é `@Transactional`: dentro de uma
+transação aberta, trocar `ArchbaseTenantContext` não troca o tenant da sessão. Use usuários com senhas diferentes em
+cada tenant ao testar login — com a mesma senha, um login que cai no tenant errado ainda responde 200.
+
+## Testes de arquitetura
+
+```java
+import br.com.archbase.architecture.rules.core.ArchbaseRuleProfiles;
+
+class ArquiteturaTest {
+
+    @Test
+    void segueOsPadroesDoArchbase() {
+        ArchbaseRuleProfiles.multitenantRestApi("com.acme.app").check();
+    }
+}
+```
+
+Confira que o ArchUnit resolvido é o 1.4.2 (`mvn dependency:tree -Dincludes=com.tngtech.archunit`): a 1.0.1 não lê
+bytecode Java 25 e as regras passam sem examinar nada. Detalhes em
+[archbase-architecture-rules](/docs/modulos/architecture-rules).
+
+## Boas práticas
 
 | Prática | Descrição |
-|---------|-----------|
-| **Testes de domínio primeiro** | Teste a lógica de negócio antes da persistência |
-| **Testes rápidos** | Use mocks para testes de unidade |
-| **Testes de integração** | Teste fluxos completos |
-| **@DataJpaTest** | Para testes de repositório |
-| **@WebMvcTest** | Para testes de controllers |
-| **Nomes descritivos** | Use @DisplayName |
-| **AssertJ** | Use asserções fluentes |
+|---|---|
+| Domínio primeiro | Regras de negócio testadas sem Spring, rápidas |
+| Integração para o que o mock não vê | JPA, tenant, filtros, `@Transactional`, propriedades obrigatórias |
+| Segurança com login real | `@HasPermission` só é exercitado com `UserEntity` no banco |
+| Dois tenants em todo teste de isolamento | Verifique de qual tenant vem o dado |
+| H2 só em escopo `test` | Declarado pela aplicação |
+| Limpe o estado global | `ArchbaseTenantContext.clear()`, `EntityFixture.clear()` |
 
-## Próximos Passos
+## Próximos passos
 
-- [Test Utils Module](/docs/modulos/test-utils) - Utilitários de teste
-- [Testing](/docs/modulos/test-utils) - More testing utilities
-- [Security](/docs/guias/security-setup) - Testando segurança
+- [archbase-test-utils](/docs/modulos/test-utils)
+- [archbase-architecture-rules](/docs/modulos/architecture-rules)
+- [Configuração de segurança](/docs/guias/security-setup)

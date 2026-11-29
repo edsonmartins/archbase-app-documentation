@@ -5,240 +5,259 @@ sidebar_position: 5
 
 # Repositories (Repositórios)
 
-Em DDD, um **Repository** é uma coleção-like que representa o acesso aos objetos de um determinado tipo, agindo como um **ponto de acesso centralizado** ao domínio.
+Em DDD, um **repositório** representa todos os objetos de um tipo como uma coleção conceitual e é o ponto de acesso
+aos agregados.
 
-## O Que é um Repository?
+## O que é um repositório?
 
-> "Um Repository representa todos os objetos de um certo tipo como um conjunto conceitual (como uma coleção), permitindo acessá-los de forma mais simples do que consultas diretas ao banco."
+> "Um repositório representa todos os objetos de um certo tipo como um conjunto conceitual, como uma coleção,
+> permitindo acessá-los de forma mais simples do que por consultas diretas ao banco."
 
 ### Repositório vs DAO
 
-| Aspecto | DAO | Repository |
-|---------|-----|------------|
+| Aspecto | DAO | Repositório |
+|---------|-----|-------------|
 | Foco | Acesso a dados | Coleção de objetos de domínio |
-| Operações | CRUD genérico | Operações significativas do domínio |
-| Retorno | Entidades de persistência | Agregados e Entidades de domínio |
-| Localização | Camada de infraestrutura | Interface no domínio, impl na infra |
+| Operações | CRUD genérico | Operações significativas para o domínio |
+| Granularidade | Uma tabela | Um agregado |
+| Localização | Infraestrutura | Contrato voltado ao domínio, implementação na infraestrutura |
 
 ## Repositório no Archbase
 
-### Criando um Repository
-
 ```java
-package com.exemplo.domain.repository;
+package com.exemplo.repository;
 
-import br.com.archbase.ddd.domain.aggregate.Repository;
-import br.com.archbase.ddd.domain.annotation.DomainRepository;
-import com.exemplo.domain.entity.Produto;
-import java.util.UUID;
+import br.com.archbase.ddd.infraestructure.persistence.jpa.repository.ArchbaseCommonJpaRepository;
+import com.exemplo.domain.Produto;
 
-@DomainRepository
-public interface ProdutoRepository extends Repository<Produto, UUID, Long> {
-
-    // Métodos básicos já estão disponíveis:
-    // - save(Produto entity)
-    // - findById(UUID id)
-    // - findAll()
-    // - deleteById(UUID id)
-    // - existsById(UUID id)
-
-    // Adicione métodos específicos do domínio
-    List<Produto> findByNomeContaining(String nome);
-    List<Produto> findByCategoria(Categoria categoria);
+public interface ProdutoRepository extends ArchbaseCommonJpaRepository<Produto, String, Long> {
 }
 ```
 
-### Métodos Disponíveis
+Os três parâmetros: tipo da entidade, tipo do id (`String` nas bases `PersistenceEntityBase` /
+`TenantPersistenceEntityBase`) e tipo do número de revisão do Envers.
 
-```java
-public interface Repository<T, ID, N> {
+| Tipo | Papel |
+|------|-------|
+| `Repository<T, ID, N>` (`br.com.archbase.ddd.domain.contracts`) | Contrato: Spring Data (`CrudRepository`, `PagingAndSortingRepository`, `QuerydslPredicateExecutor`, `RevisionRepository`) + métodos do Archbase |
+| `ArchbaseCommonJpaRepository<T, ID, N>` | O que a aplicação estende: `Repository` + `JpaSpecificationExecutor` |
+| `ArchbaseJpaRepository<T, ID, N>` | Variante para agregados com `ID extends Identifier`; não serve para as bases JPA de id `String` |
+| `CommonArchbaseJpaRepository<T, ID, N>` | Implementação (estende `SimpleJpaRepository`) |
 
-    // CRUD básico
-    T save(T entity);
-    List<T> saveAll(List<T> entities);
+### Registro
 
-    Optional<T> findById(ID id);
-    List<T> findAll();
-    Page<T> findAll(Pageable pageable);
+A implementação `CommonArchbaseJpaRepository` é obrigatória para os métodos extras. O `archbase-starter-core` a aplica
+aos repositórios do pacote da aplicação (o da classe com `@SpringBootApplication`) ou, se informados, aos pacotes de
+`archbase.app.jpa.repositories`:
 
-    void deleteById(ID id);
-    void delete(T entity);
-
-    boolean existsById(ID id);
-    long count();
-}
+```yaml
+archbase:
+  app:
+    jpa:
+      entities: com.exemplo.domain
+      repositories: com.exemplo.repository
 ```
 
-## Queries com Specifications
-
-O Archbase oferece **Specifications** para criar queries dinâmicas:
+Ou, por anotação:
 
 ```java
-@Service
-public class ProdutoService {
-
-    public Page<Produto> buscar(String nome, Categoria categoria, Pageable pageable) {
-        ArchbaseSpecification<Produto> spec = Specification.where(null);
-
-        if (nome != null) {
-            spec = spec.and(new LikeSpecification<>("nome", "%" + nome + "%"));
-        }
-
-        if (categoria != null) {
-            spec = spec.and(new EqualSpecification<>("categoria", categoria));
-        }
-
-        return repository.findAll(spec, pageable);
-    }
-}
+@EnableJpaRepositories(basePackages = "com.exemplo.repository",
+                       repositoryBaseClass = CommonArchbaseJpaRepository.class)
 ```
 
-### Specifications Comuns
+### Métodos disponíveis
+
+Além do Spring Data (`save`, `saveAll`, `findById`, `findAll`, `findAll(Pageable)`, `deleteById`, `existsById`,
+`count`...):
+
+| Método | O que faz |
+|--------|-----------|
+| `findAll(Specification<T>, Pageable)` | `JpaSpecificationExecutor`, com a `Specification` gerada pelo RSQL |
+| `findAll(String filter, Pageable)` | Filtro em texto: JSON `{"search": "...", "fields": "a,b"}` (busca em cada campo, com OU) ou, se não for JSON, RSQL |
+| `findAll(Predicate)`, `findAll(Predicate, Pageable)` | QueryDSL |
+| `query(Function<JPAQuery<?>, O>)` | Consulta QueryDSL livre |
+| `update(Consumer<JPAUpdateClause>)`, `deleteWhere(Predicate)` | Update e delete em lote com QueryDSL |
+| `matching`, `howMany`, `containsAny` | Recebem uma `ArchbaseSpecification` e traduzem para JPA (ver abaixo) |
+| `save(T...)` | Grava várias entidades |
+| `findRevisions(id)` e demais de `RevisionRepository` | Exigem a entidade auditada pelo Envers (`@Audited`) |
+
+As classes Q do QueryDSL (`QProduto`) são geradas pela aplicação, com o processador de anotações do QueryDSL.
+
+## Consultas com RSQL
+
+RSQL é o jeito recomendado de expor filtros na API. `ArchbaseRSQLJPASupport.toSpecification` converte o texto em
+`Specification` do Spring Data JPA:
 
 ```java
-// Igual a
-new EqualSpecification<>("status", Status.ATIVO)
+import br.com.archbase.query.rsql.jpa.ArchbaseRSQLJPASupport;
+import org.springframework.data.jpa.domain.Specification;
 
-// Maior que
-new GreaterThanSpecification<>("preco", 100.0)
-
-// Menor que
-new LessThanSpecification<>("estoque", 10)
-
-// Like (contém)
-new LikeSpecification<>("nome", "%notebook%")
-
-// In (lista)
-new InSpecification<>("categoria", Arrays.asList(CAT1, CAT2))
-
-// Between
-new BetweenSpecification<>("dataCriacao", dataInicio, dataFim)
-```
-
-## Queries com RSQL
-
-RSQL permite queries dinâmicas via API:
-
-```java
 @RestController
 @RequestMapping("/api/produtos")
 public class ProdutoController {
 
+    private final ProdutoRepository repository;
+
+    public ProdutoController(ProdutoRepository repository) {
+        this.repository = repository;
+    }
+
     @GetMapping
-    public Page<Produto> buscar(
-            @RequestParam(required = false) String query,
-            Pageable pageable) {
-
-        ArchbaseSpecification<Produto> spec =
-            ArchbaseRSQLJPASupport.toSpecification(query, Produto.class);
-
+    public Page<Produto> buscar(@RequestParam(required = false) String filter, Pageable pageable) {
+        Specification<Produto> spec = filter == null
+            ? Specification.unrestricted()
+            : ArchbaseRSQLJPASupport.toSpecification(filter);
         return repository.findAll(spec, pageable);
     }
 }
 ```
 
-**Exemplos de query RSQL:**
-
 ```bash
-# Nome contém "notebook"
-GET /api/produtos?query=nome=='*notebook*'
+# Nome contém "notebook" (em String, * é curinga)
+GET /api/produtos?filter=nome==*notebook*
 
-# Preço maior que 1000 e estoque menor que 10
-GET /api/produtos?query=preço>1000;estoque<10
+# Nome sem diferenciar maiúsculas
+GET /api/produtos?filter=nome=ik=notebook
 
-# Categoria é "eletronicos" ou "informatica"
-GET /api/produtos?query=categoria=in=('eletronicos','informatica')
+# Preço maior que 1000 E estoque menor que 10 (; é E)
+GET /api/produtos?filter=preco=gt=1000;estoque=lt=10
+
+# Categoria em uma lista
+GET /api/produtos?filter=categoria=in=(eletronicos,informatica)
 
 # Data de criação entre duas datas
-GET /api/produtos?query=dataCriacao>=2023-01-01,dataCriacao<=2023-12-31
+GET /api/produtos?filter=createEntityDate=bt=(2026-01-01T00:00:00,2026-12-31T23:59:59)
+
+# Caminho por associação (vira LEFT JOIN)
+GET /api/produtos?filter=categoria.nome==Notebooks
 ```
 
-## Repositório Multi-tenant
+O seletor é o nome do **atributo Java**, não o da coluna. A sintaxe completa e o controle de quais propriedades o
+cliente pode filtrar estão em [Usando RSQL](/docs/guias/using-rsql).
 
-Para aplicações multi-tenant, use o `TenantRepository`:
+## Especificações em memória
+
+`ArchbaseSpecification<T>` (`br.com.archbase.ddd.domain.specification`) é uma regra de negócio com um método,
+`isSatisfiedBy(T)`. Não é a `Specification` do Spring Data.
 
 ```java
-@DomainRepository
-public interface ClienteRepository extends TenantRepository<Cliente, UUID, Long> {
-    // Queries automaticamente filtradas por tenant
-    // Não é necessário adicionar where tenantId = ?
+public class ProdutoEmFalta implements AbstractArchbaseSpecification<Produto> {
+    @Override
+    public boolean isSatisfiedBy(Produto produto) {
+        return produto.getEstoque() == null || produto.getEstoque() == 0;
+    }
+}
+
+boolean repor = new ProdutoEmFalta().and(new ProdutoAtivo()).isSatisfiedBy(produto);
+List<Produto> emFalta = Specifications.findAllSatisfying(new ProdutoEmFalta(), produtos);
+```
+
+### Especificações traduzidas para o banco
+
+As especificações por valor de campo de `br.com.archbase.ddd.domain.specification.basic`
+(`EqualityArchbaseSpecification`, `LikeArchbaseSpecification`, `GreaterThanArchbaseSpecification`,
+`BetweenArchbaseSpecification`, `In`/`NotIn`...) também viram consulta em `matching`, `howMany` e `containsAny`:
+
+```java
+List<Produto> caros = repository.matching(
+        new EqualityArchbaseSpecification<Produto>("status", Status.ATIVO)
+                .and(new GreaterThanOrEqualArchbaseSpecification<>("preco", new BigDecimal("1000"))));
+```
+
+A propriedade é o nome do atributo, sem navegação (`categoria.nome` não funciona). A avaliação **em memória** de
+`LikeArchbaseSpecification` não segue o `like` do banco: use-a só em consulta. Para filtros vindos da API, prefira
+RSQL.
+
+## Repositório multi-tenant
+
+Não há um tipo de repositório próprio para tenant. A entidade estende `TenantPersistenceEntityBase`, cuja coluna
+`TENANT_ID` tem `@TenantId`: o Hibernate grava e filtra pelo tenant do contexto em todas as consultas, inclusive as
+RSQL e QueryDSL.
+
+```java
+@Entity
+@Table(name = "CLIENTE")
+public class Cliente extends TenantPersistenceEntityBase { }
+
+public interface ClienteRepository extends ArchbaseCommonJpaRepository<Cliente, String, Long> {
+    // sem "where tenantId = ?": o Hibernate acrescenta
 }
 ```
 
-## Implementação Customizada
+O tenant é lido quando a sessão do Hibernate abre; com `@Transactional` ou open-in-view, ele precisa estar no
+`ArchbaseTenantContext` antes disso. SQL nativo (`nativeQuery = true`) **não** é filtrado pelo `@TenantId`.
 
-Para queries complexas, você pode criar uma implementação customizada:
+## Consultas próprias
+
+`@Query` e métodos derivados do Spring Data continuam disponíveis:
 
 ```java
-// Interface
-public interface ProdutoRepository extends Repository<Produto, UUID, Long> {
+public interface ProdutoRepository extends ArchbaseCommonJpaRepository<Produto, String, Long> {
 
-    @Query("SELECT p FROM Produto p WHERE p.preco > :precoMinimo")
-    List<Produto> buscarPorPrecoMaiorQue(@Param("precoMinimo") Double precoMinimo);
+    @Query("select p from Produto p where p.preco > :precoMinimo")
+    List<Produto> buscarPorPrecoMaiorQue(@Param("precoMinimo") BigDecimal precoMinimo);
 
-    @Query(value = "SELECT * FROM produtos WHERE preco > :precoMinimo", nativeQuery = true)
-    List<Produto> buscarPorPrecoMaiorQueNative(@Param("precoMinimo") Double precoMinimo);
+    List<Produto> findByNomeContainingIgnoreCase(String nome);
 }
 ```
 
-## Padrões de Repositório
+A regra `withDddRules()` do `archbase-architecture-rules` **recusa** repositório com método derivado (`findBy*`,
+`countBy*`...) ou `@Query`, para empurrar os filtros para RSQL/QueryDSL. Se for usar essas regras, prefira
+`findAll(Specification, Pageable)` e `query(...)`.
 
-### Repositório por Agregado
+## Padrões
+
+### Um repositório por agregado
 
 ```java
-// ✅ CORRETO - Um repositório por agregado
-public interface PedidoRepository extends Repository<Pedido, UUID, Long> { }
-public interface ClienteRepository extends Repository<Cliente, UUID, Long> { }
+// Um repositório por raiz de agregado
+public interface PedidoRepository extends ArchbaseCommonJpaRepository<Pedido, String, Long> { }
+public interface ClienteRepository extends ArchbaseCommonJpaRepository<Cliente, String, Long> { }
 
-// ❏ INCORRETO - Repositório para entidades internas
-public interface ItemPedidoRepository extends Repository<ItemPedido, UUID, Long> { }
+// Evite: repositório para entidade interna do agregado Pedido
+public interface ItemPedidoRepository extends ArchbaseCommonJpaRepository<ItemPedido, String, Long> { }
 ```
 
-### Retornar Aggregate Root
-
-O repositório deve sempre retornar o agregado completo, não partes dele:
+### Devolver o agregado inteiro
 
 ```java
-// ✅ CORRETO - Retorna o agregado completo
+// O agregado completo, pela raiz
 Pedido pedido = pedidoRepository.findById(id).orElseThrow();
 
-// ❏ INCORRETO - Retorna parte do agregado
-ItemPedido item = itemRepository.findById(id).orElseThrow();
+// Evite: alterar parte do agregado por fora da raiz
+ItemPedido item = itemPedidoRepository.findById(itemId).orElseThrow();
 ```
 
-## Repositório e Testes
+## Testando
 
 ```java
 @DataJpaTest
+@EnableJpaRepositories(basePackageClasses = ProdutoRepository.class,
+                       repositoryBaseClass = CommonArchbaseJpaRepository.class)
 class ProdutoRepositoryTest {
 
     @Autowired
     private ProdutoRepository repository;
 
     @Test
-    void deveSalvarProduto() {
-        Produto produto = new Produto("Notebook", 3500.00);
+    void gravaEFiltraPorRsql() {
+        repository.save(new Produto("Notebook", new BigDecimal("3500.00"), 5));
+        repository.save(new Produto("Mouse", new BigDecimal("50.00"), 100));
 
-        Produto salvo = repository.save(produto);
+        Page<Produto> caros = repository.findAll(
+                ArchbaseRSQLJPASupport.<Produto>toSpecification("preco=gt=1000"), PageRequest.of(0, 10));
 
-        assertThat(salvo.getId()).isNotNull();
-        assertThat(salvo.getNome()).isEqualTo("Notebook");
-    }
-
-    @Test
-    void deveBuscarPorNome() {
-        Produto produto = new Produto("Mouse", 50.00);
-        repository.save(produto);
-
-        List<Produto> encontrados = repository.findByNomeContaining("Mouse");
-
-        assertThat(encontrados).hasSize(1);
+        assertThat(caros.getContent()).extracting(Produto::getNome).containsExactly("Notebook");
     }
 }
 ```
 
-## Próximos Passos
+`ArchbaseRSQLJPASupport` precisa ter sido criado com os `EntityManager` do contexto (o `archbase-starter-core` faz
+isso). Num `@DataJpaTest`, que não carrega a auto-configuração do starter, declare o bean
+`new ArchbaseRSQLJPASupport(ctx.getBeansOfType(EntityManager.class))` numa configuração de teste.
 
-- [Módulo archbase-query](/docs/modulos/query-rsql) - Queries com RSQL
-- [Guias: Criando Repositories](/docs/guias/creating-repositories) - Padrões avançados
-- [CQRS](/docs/guias/implementing-cqrs) - Separando leitura de escrita
+## Próximos passos
+
+- [Módulo archbase-query](/docs/modulos/query-rsql) - RSQL em detalhe
+- [Criando Repositories](/docs/guias/creating-repositories) - Padrões avançados
+- [archbase-domain-driven-design](/docs/modulos/domain-driven-design) - Implementação JPA

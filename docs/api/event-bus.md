@@ -5,348 +5,183 @@ sidebar_position: 3
 
 # EventBus
 
-Componente central para publicação e consumo de eventos de domínio.
+`EventBus` é o contrato de publicação e assinatura de eventos do `archbase-event-driven`. A implementação,
+`SimpleEventBus`, é **em memória e síncrona**: em `publish`, chama cada assinante na thread de quem publicou, sem
+ordem definida, sem middleware, sem fila e sem persistência.
 
-## Visão Geral
+![Publicação no SimpleEventBus](/img/event-bus-flow.svg)
 
-```
-Aggregate Root
-    ↓ (registerEvent)
-EventBus.publish(event)
-    ↓
-EventHandler.handle(event)
-    ↓
-Side Effects (email, integrações, etc.)
-```
-
-## Tipos de Eventos
-
-| Tipo | Descrição |
-|------|-----------|
-| **DomainEvent** | Eventos de domínio |
-| **IntegrationEvent** | Eventos de integração externa |
-| **SystemEvent** | Eventos do sistema |
-
-## Publicando Eventos
-
-### No Aggregate Root
+## Contrato
 
 ```java
-@Entity
-@DomainAggregateRoot
-public class Pedido extends AggregateRoot<Pedido, UUID> {
+package br.com.archbase.event.driven.spec.event.contracts;
 
-    public void confirmar() {
-        validarConfirmacao();
+public interface Event<R> extends Message<R> { }
 
-        this.status = StatusPedido.CONFIRMADO;
+public interface EventBus extends EventSubscriber, EventPublisher { }
 
-        // Publicar evento de domínio
-        registerEvent(new PedidoConfirmadoEvent(
-            this.getId(),
-            this.clienteId,
-            this.total,
-            LocalDateTime.now()
-        ));
-    }
+public interface EventPublisher {
+    <R> R publish(Event<R> event);
+}
+
+public interface EventSubscriber {
+    <R> R subscribe(Subscriber subscriber);
+    <R> R unsubscribe(Subscriber subscriber);
+}
+
+public interface Subscriber {
+    <R> void onEvent(Event<R> event);
 }
 ```
 
-### Publicação Manual
+`SimpleEventBus.publish`, `subscribe` e `unsubscribe` devolvem sempre `null`.
+
+## Não é bean
+
+O `MessageBusSpringConfiguration` registra só `CommandBus` e `QueryBus`. Para usar o barramento de eventos, crie a
+instância e compartilhe-a; no Spring, como bean próprio:
 
 ```java
-@Service
-public class PedidoService {
+import br.com.archbase.event.driven.bus.event.SimpleEventBus;
+import br.com.archbase.event.driven.spec.event.contracts.EventBus;
 
-    private final EventBus eventBus;
-
-    public void confirmarPedido(UUID pedidoId) {
-        Pedido pedido = repository.findById(pedidoId)
-            .orElseThrow();
-
-        pedido.confirmar();
-
-        repository.save(pedido);
-
-        // Publicar eventos acumulados
-        pedido.getEvents().forEach(eventBus::publish);
-        pedido.clearEvents();
-    }
-
-    // Ou publicar diretamente
-    public void notificarCliente(Pedido pedido) {
-        eventBus.publish(new PedidoConfirmadoEvent(
-            pedido.getId(),
-            pedido.getClienteId(),
-            pedido.getTotal(),
-            LocalDateTime.now()
-        ));
-    }
-}
-```
-
-## Criando Event Handler
-
-```java
-package com.exemplo.application.handler;
-
-import br.com.archbase.event.EventHandler;
-import org.springframework.stereotype.Component;
-
-@Component
-public class PedidoEventHandler {
-
-    private final EmailService emailService;
-    private final EstoqueService estoqueService;
-
-    @EventHandler
-    public void on(PedidoConfirmadoEvent event) {
-        log.info("Pedido confirmado: {}", event.getPedidoId());
-
-        // Enviar email de confirmação
-        emailService.enviarConfirmacao(event.getPedidoId());
-
-        // Baixar estoque
-        estoqueService.baixarEstoque(event.getItens());
-    }
-
-    @EventHandler
-    public void on(PedidoCanceladoEvent event) {
-        log.info("Pedido cancelado: {}", event.getPedidoId());
-
-        // Devolver estoque
-        estoqueService.devolverEstoque(event.getItens());
-
-        // Notificar cliente
-        emailService.enviarNotificacaoCancelamento(event.getPedidoId());
-    }
-
-    @EventHandler
-    public void on(PedidoEntregueEvent event) {
-        log.info("Pedido entregue: {}", event.getPedidoId());
-
-        // Calcular métricas
-        metricsService.registrarEntrega(event.getPedidoId());
-
-        // Notificar sistemas externos
-        integracaoService.notificarEntrega(event);
-    }
-}
-```
-
-## Event Handler com Filtro
-
-```java
-@Component
-public class RelatorioEventHandler {
-
-    @EventHandler(condition = "#event.valorTotal > 1000")
-    public void onPedidoAltoValor(PedidoConfirmadoEvent event) {
-        relatorioService.registrarVendaAlta(event);
-    }
-
-    @EventHandler
-    @Scheduled(fixedDelay = 60000) // Processa em lote a cada minuto
-    public void processarEventosPendentes() {
-        // Processar eventos não enviados
-    }
-}
-```
-
-## Handler Scan
-
-```java
 @Configuration
-@HandlerScan(basePackages = {
-    "com.exemplo.application.handler",
-    "com.exemplo.infrastructure.handler"
-})
-public class EventConfig {
-    // Handlers são descobertos automaticamente
-}
-```
+public class EventosConfig {
 
-## Eventos de Integração
-
-```java
-public record PedidoCriadoIntegrationEvent(
-    UUID pedidoId,
-    UUID clienteId,
-    Money total,
-    LocalDateTime criadoEm
-) implements IntegrationEvent {
-
-    @Override
-    public String getAggregateType() {
-        return "Pedido";
-    }
-
-    @Override
-    public String getEventType() {
-        return "PedidoCriado";
+    @Bean
+    public EventBus eventBus(List<Subscriber> assinantes) {
+        SimpleEventBus bus = new SimpleEventBus();
+        assinantes.forEach(bus::subscribe);
+        return bus;
     }
 }
 ```
 
-### Publicando em Message Broker
+`SimpleEventBusPublisher` e `SimpleEventBusSubscriber` só delegam para um `EventBus`; servem para expor apenas um
+dos lados a quem não deve ver o outro.
+
+## Evento
 
 ```java
+import br.com.archbase.event.driven.spec.event.contracts.Event;
+
+public record PedidoConfirmado(String pedidoId, String clienteId, BigDecimal total, Instant em)
+        implements Event<Void> {
+}
+```
+
+Use `record`: evento é imutável.
+
+## Assinante
+
+O assinante recebe **todo** evento publicado no barramento e filtra pelo tipo:
+
+```java
+import br.com.archbase.event.driven.spec.event.contracts.Event;
+import br.com.archbase.event.driven.spec.event.contracts.Subscriber;
+
 @Component
-public class EventPublisherMQTT {
+public class NotificacaoPedidoSubscriber implements Subscriber {
 
-    private final MqttClient mqttClient;
+    private final EmailService email;
 
-    @EventListener
-    public void handleIntegrationEvent(IntegrationEvent event) {
-        String topic = "events/" + event.getAggregateType() + "/" + event.getEventType();
+    public NotificacaoPedidoSubscriber(EmailService email) {
+        this.email = email;
+    }
 
-        try {
-            String payload = objectMapper.writeValueAsString(event);
-            MqttMessage message = new MqttMessage(payload.getBytes());
-            message.setQos(1);
-            mqttClient.publish(topic, message);
-        } catch (Exception e) {
-            log.error("Erro ao publicar evento", e);
+    @Override
+    public <R> void onEvent(Event<R> event) {
+        if (event instanceof PedidoConfirmado confirmado) {
+            email.enviarConfirmacao(confirmado.pedidoId());
         }
     }
 }
 ```
 
-## Event Sourcing
+:::caution Anotações que não são lidas
+`@EventHandler` e `@EventSubscribe` (pacote `br.com.archbase.event.driven.spec.annotations`) **não são lidas** por
+nenhum barramento: um método anotado com elas nunca é chamado. A interface `EventHandler<E, R>` do mesmo módulo
+também não é usada pelo `SimpleEventBus`. O assinante é um `Subscriber` registrado com `subscribe`.
+:::
+
+## Publicando
 
 ```java
 @Service
-public class EventSourcingService {
+public class ConfirmarPedidoService {
 
-    private final EventStore eventStore;
+    private final PedidoRepository pedidos;
+    private final EventBus eventBus;
 
-    public void save(AggregateRoot aggregate) {
-        List<DomainEvent> events = aggregate.getUncommittedEvents();
-
-        // Salvar eventos no event store
-        eventStore.save(aggregate.getId(), events);
-
-        // Publicar eventos
-        events.forEach(eventBus::publish);
-
-        // Marcar eventos como commitados
-        aggregate.markEventsAsCommitted();
+    public ConfirmarPedidoService(PedidoRepository pedidos, EventBus eventBus) {
+        this.pedidos = pedidos;
+        this.eventBus = eventBus;
     }
 
-    public <T extends AggregateRoot> T load(UUID id, Class<T> type) {
-        List<DomainEvent> events = eventStore.getEvents(id);
-
-        T aggregate = instantiate(type);
-        events.forEach(aggregate::applyEvent);
-
-        return aggregate;
+    @Transactional
+    public void confirmar(String pedidoId) {
+        Pedido pedido = pedidos.findById(pedidoId).orElseThrow();
+        pedido.confirmar();
+        pedidos.save(pedido);
+        eventBus.publish(new PedidoConfirmado(pedido.getId(), pedido.getClienteId(), pedido.getTotal(), Instant.now()));
     }
 }
 ```
 
-## Retry em Event Handlers
+Consequências da entrega síncrona:
+
+- O assinante roda **dentro da transação** de quem publicou, antes do commit. Se a transação for desfeita depois, o
+  efeito do assinante (um e-mail, por exemplo) já aconteceu.
+- Uma exceção no assinante sobe para quem publicou e interrompe a entrega aos assinantes seguintes.
+- O tenant (`ArchbaseTenantContext`) e o usuário autenticado são os de quem publicou, porque é a mesma thread.
+
+Nem `AggregateRoot` nem as bases de entidade acumulam eventos: o agregado registra os seus numa lista própria e o
+serviço publica depois de gravar (ver [Agregados](/docs/conceitos/aggregates#publicando-os-eventos-do-agregado)).
+
+## Quando usar outro mecanismo
+
+| Necessidade | Mecanismo |
+|-------------|-----------|
+| Efeito só depois do commit | `ApplicationEventPublisher` do Spring com `@TransactionalEventListener` |
+| Assinante em outra thread, entre módulos de um monólito | `IntegrationEventBus` do `archbase-modular-monolith` (pool de threads; exceção do assinante é logada e descartada) |
+| Handler por anotação de método | `@DomainEventListener` com `SimpleEventPublisher` do `archbase-domain-driven-design` (o pacote `br.com.archbase.ddd.infraestructure.events` precisa entrar no component scan) ou `@EventListener` do Spring |
+| Mensagem que sobrevive a queda do processo | Broker externo (Kafka, RabbitMQ, MQTT): o framework não traz integração |
+
+### Outbox
+
+O módulo tem a entidade `OutboxEvent` e o `OutboxEventRepository`, mas **nada** no framework grava, lê ou
+retransmite eventos de outbox. Para usá-los, a aplicação inclui `br.com.archbase.event.driven.outbox` no scan de
+entidades e de repositórios e escreve o próprio relay. Event sourcing, sagas, retry e fila de mensagens mortas não
+existem no framework.
+
+## Testando
+
+Sem Spring:
 
 ```java
-@Component
-public class ResilientEventHandler {
+@Test
+void notificaQuandoPedidoConfirmado() {
+    EmailService email = mock(EmailService.class);
+    SimpleEventBus bus = new SimpleEventBus();
+    bus.subscribe(new NotificacaoPedidoSubscriber(email));
 
-    private final ExternalService externalService;
+    bus.publish(new PedidoConfirmado("42", "7", new BigDecimal("100.00"), Instant.now()));
 
-    @EventHandler
-    @RetryableTopic(attempts = "3", backoff = @Backoff(delay = 1000))
-    public void on(PedidoConfirmadoEvent event) {
-        externalService.notificar(event);
-    }
-
-    @Recover
-    public void recover(PedidoConfirmadoEvent event, Throwable ex) {
-        log.error("Falha ao processar evento após tentativas", ex);
-
-        // Salvar em DLQ (Dead Letter Queue)
-        deadLetterQueue.save(event, ex);
-    }
+    verify(email).enviarConfirmacao("42");   // síncrono: não precisa esperar
 }
 ```
 
-## Saga Orchestration
+## Boas práticas
 
-```java
-@Component
-public class PedidoSaga {
+| Prática | Por quê |
+|---------|---------|
+| Eventos como `record` | Imutáveis |
+| Assinantes rápidos | Rodam na thread e na transação de quem publica |
+| Assinantes idempotentes | Uma falha posterior pode fazer o fluxo ser repetido |
+| Tratar exceções no assinante | Exceção não tratada interrompe a publicação e chega a quem publicou |
 
-    @EventHandler
-    public void on(PedidoConfirmadoEvent event) {
-        // Iniciar saga
-        SagaManager saga = new SagaManager(event.getPedidoId());
+## Próximos passos
 
-        // Passo 1: Reservar estoque
-        saga.execute("reservar-estoque", () ->
-            estoqueService.reservar(event.getItens())
-        );
-
-        // Passo 2: Processar pagamento
-        saga.execute("processar-pagamento", () ->
-            pagamentoService.processar(event.getPedidoId(), event.getTotal())
-        );
-
-        // Passo 3: Notificar transportadora
-        saga.execute("notificar-transportadora", () ->
-            transportadoraService.agendarColeta(event.getPedidoId())
-        );
-    }
-
-    @EventHandler
-    public void on(PagamentoFalhouEvent event) {
-        // Compensação
-        sagaManager.compensate(event.getPedidoId());
-        estoqueService.liberar(event.getPedidoId());
-    }
-}
-```
-
-## Testando Event Handlers
-
-```java
-@SpringBootTest
-class PedidoEventHandlerTest {
-
-    @Autowired
-    private EventBus eventBus;
-
-    @MockBean
-    private EmailService emailService;
-
-    @Test
-    void deveEnviarEmailQuandoPedidoConfirmado() {
-        // Given
-        PedidoConfirmadoEvent event = new PedidoConfirmadoEvent(
-            pedidoId, clienteId, Money.reais(100), LocalDateTime.now()
-        );
-
-        // When
-        eventBus.publish(event);
-
-        // Then
-        await().atMost(Duration.ofSeconds(1))
-            .untilAsserted(() ->
-                verify(emailService).enviarConfirmacao(pedidoId)
-            );
-    }
-}
-```
-
-## Boas Práticas
-
-| Prática | Descrição |
-|---------|-----------|
-| **Eventos imutáveis** | Use `record` para eventos |
-| **Eventos assíncronos** | Handlers não devem bloquear |
-| **Idempotência** | Handlers devem ser idempotentes |
-| **Versioning** | Versione eventos para evolução |
-| **DLQ** | Use Dead Letter Queue para falhas |
-
-## Próximos Passos
-
-- [Event-Driven Module](/docs/modulos/event-driven) - Documentação completa
-- [CommandBus](/docs/api/command-bus) - Bus de Commands
-- [Implementando CQRS](/docs/guias/implementing-cqrs) - Guia completo
+- [archbase-event-driven](/docs/modulos/event-driven) - Módulo completo
+- [CommandBus](/docs/api/command-bus) - Comandos
+- [Monólito modular](/docs/modulos/modular-monolith) - Eventos de integração entre módulos

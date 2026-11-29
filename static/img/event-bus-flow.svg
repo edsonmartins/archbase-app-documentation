@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 960 470" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="seta" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/></marker>
+    <marker id="setaCinza" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#555"/></marker>
+    <marker id="setaVermelha" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#dc2626"/></marker>
+    <marker id="setaAmbar" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#f59e0b"/></marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="470" rx="14" fill="#ffffff"/>
+  <text x="480.0" y="32" font-size="18" font-weight="700" fill="#1a1a1a" text-anchor="middle">SimpleEventBus: publicação síncrona, na thread de quem publica</text>
+  <rect x="20" y="56" width="920" height="270" rx="14" fill="#f0f9ff" stroke="#0EA5E9" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="38" y="80" font-size="12.5" font-weight="700" fill="#0284c7" text-anchor="start">Uma thread · a transação, o tenant e o usuário de quem publicou</text>
+  <rect x="40" y="110" width="190" height="110" rx="8" fill="#f0f9ff" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="135.0" y="144.90300000000002" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">ConfirmarPedidoService</text>
+  <text x="135.0" y="161.259" font-size="11" font-weight="400" fill="#555" text-anchor="middle">@Transactional</text>
+  <text x="135.0" y="177.20899999999997" font-size="11" font-weight="400" fill="#555" text-anchor="middle">pedidos.save(pedido)</text>
+  <text x="135.0" y="193.15899999999996" font-size="11" font-weight="400" fill="#555" text-anchor="middle">eventBus.publish(evento)</text>
+  <rect x="270" y="110" width="190" height="110" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="365.0" y="145.222" font-size="13" font-weight="700" fill="#1a1a1a" text-anchor="middle">SimpleEventBus</text>
+  <text x="365.0" y="161.98399999999998" font-size="11" font-weight="400" fill="#555" text-anchor="middle">Set&lt;Subscriber&gt;</text>
+  <text x="365.0" y="177.93399999999997" font-size="11" font-weight="400" fill="#555" text-anchor="middle">(HashSet: sem ordem)</text>
+  <text x="365.0" y="193.88399999999996" font-size="11" font-weight="400" fill="#555" text-anchor="middle">sem middleware</text>
+  <path d="M 230 165 L 266 165" stroke="#0284c7" stroke-width="1.6" fill="none" marker-end="url(#seta)"/>
+  <rect x="520" y="95" width="200" height="60" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="620.0" y="120.853" font-size="12" font-weight="600" fill="#1a1a1a" text-anchor="middle">NotificacaoSubscriber</text>
+  <text x="620.0" y="137.20899999999997" font-size="11" font-weight="400" fill="#555" text-anchor="middle">onEvent(evento)</text>
+  <path d="M 460 165 L 490 165 L 490 125 L 516 125" stroke="#0284c7" stroke-width="1.6" fill="none" marker-end="url(#seta)"/>
+  <rect x="520" y="170" width="200" height="60" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="620.0" y="195.853" font-size="12" font-weight="600" fill="#1a1a1a" text-anchor="middle">EstoqueSubscriber</text>
+  <text x="620.0" y="212.20899999999997" font-size="11" font-weight="400" fill="#555" text-anchor="middle">onEvent(evento)</text>
+  <path d="M 460 165 L 490 165 L 490 200 L 516 200" stroke="#0284c7" stroke-width="1.6" fill="none" marker-end="url(#seta)"/>
+  <rect x="520" y="245" width="200" height="60" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="620.0" y="270.85299999999995" font-size="12" font-weight="600" fill="#1a1a1a" text-anchor="middle">AuditoriaSubscriber</text>
+  <text x="620.0" y="287.20899999999995" font-size="11" font-weight="400" fill="#555" text-anchor="middle">onEvent(evento)</text>
+  <path d="M 460 165 L 490 165 L 490 275 L 516 275" stroke="#0284c7" stroke-width="1.6" fill="none" marker-end="url(#seta)"/>
+  <rect x="750" y="95" width="170" height="210" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="835.0" y="164.1125" font-size="12.5" font-weight="700" fill="#dc2626" text-anchor="middle">Exceção</text>
+  <text x="835.0" y="180.67149999999998" font-size="11" font-weight="400" fill="#555" text-anchor="middle">num assinante sobe</text>
+  <text x="835.0" y="196.62149999999997" font-size="11" font-weight="400" fill="#555" text-anchor="middle">para quem publicou</text>
+  <text x="835.0" y="212.57149999999996" font-size="11" font-weight="400" fill="#555" text-anchor="middle">e os assinantes</text>
+  <text x="835.0" y="228.52149999999995" font-size="11" font-weight="400" fill="#555" text-anchor="middle">seguintes não</text>
+  <text x="835.0" y="244.47149999999993" font-size="11" font-weight="400" fill="#555" text-anchor="middle">recebem o evento</text>
+  <path d="M 720 200 L 746 200" stroke="#dc2626" stroke-width="1.6" fill="none" marker-end="url(#setaVermelha)" stroke-dasharray="5,4"/>
+  <text x="40" y="250" font-size="11.5" font-weight="600" fill="#1a1a1a" text-anchor="start">O assinante filtra o tipo:</text>
+  <text x="40" y="268" font-size="11" font-weight="400" fill="#333" text-anchor="start">if (event instanceof PedidoConfirmado c)</text>
+  <text x="40" y="296" font-size="11" font-weight="400" fill="#333" text-anchor="start">publish devolve null; SimpleEventBus não é bean:</text>
+  <text x="40" y="312" font-size="11" font-weight="400" fill="#333" text-anchor="start">a aplicação cria e compartilha a instância.</text>
+  <text x="20" y="356" font-size="12" font-weight="700" fill="#dc2626" text-anchor="start">Não lidos por nenhum barramento:</text>
+  <text x="246" y="356" font-size="12" font-weight="400" fill="#333" text-anchor="start">@EventHandler e @EventSubscribe de método; a interface EventHandler&lt;E, R&gt;.</text>
+  <rect x="20" y="376" width="920" height="74" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="480.0" y="399.99350000000004" font-size="11.5" font-weight="400" fill="#333" text-anchor="middle">Outras opções: @TransactionalEventListener do Spring (depois do commit); IntegrationEventBus do archbase-modular-monolith</text>
+  <text x="480.0" y="416.66850000000005" font-size="11.5" font-weight="400" fill="#333" text-anchor="middle">(pool de threads, exceção logada e descartada); @DomainEventListener com SimpleEventPublisher (archbase-domain-driven-design).</text>
+  <text x="480.0" y="433.34350000000006" font-size="11.5" font-weight="600" fill="#1a1a1a" text-anchor="middle">Sem broker, fila, event store ou outbox ativo no framework.</text>
+</svg>

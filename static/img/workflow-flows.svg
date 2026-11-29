@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 1000 670" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="wf-title wf-desc">
+  <title id="wf-title">Os quatro fluxos do archbase-workflow-process</title>
+  <desc id="wf-desc">SequentialFlow, ParallelFlow, ConditionalFlow e RepeatFlow, com o comportamento real de cada um.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #333; }
+      .t { font-size: 20px; font-weight: 700; fill: #1a1a1a; }
+      .st { font-size: 13px; fill: #555; }
+      .h { font-size: 15px; font-weight: 700; fill: #0284c7; }
+      .s { font-size: 12px; fill: #555; }
+      .b { font-size: 12px; font-weight: 600; fill: #1a1a1a; }
+      .n { font-size: 12px; fill: #333; }
+      .r { font-size: 12px; fill: #dc2626; font-weight: 600; }
+      .a { font-size: 12px; fill: #b45309; font-weight: 600; }
+      .panel { fill: #f8fafc; stroke: #7dd3fc; stroke-width: 1.5; }
+      .box { fill: #e0f2fe; stroke: #0EA5E9; stroke-width: 1.5; }
+      .alt { fill: #ffffff; stroke: #38bdf8; stroke-width: 1.5; }
+      .dia { fill: #fef3c7; stroke: #f59e0b; stroke-width: 1.5; }
+      .ln { stroke: #0284c7; stroke-width: 1.6; fill: none; }
+      .lna { stroke: #f59e0b; stroke-width: 1.6; fill: none; }
+      .lnr { stroke: #dc2626; stroke-width: 1.6; fill: none; }
+    </style>
+    <marker id="ab" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/></marker>
+    <marker id="aa" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#f59e0b"/></marker>
+    <marker id="ar" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#dc2626"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="670" rx="16" fill="#ffffff"/>
+  <text x="500" y="34" text-anchor="middle" class="t">Fluxos do archbase-workflow-process</text>
+  <text x="500" y="56" text-anchor="middle" class="st">Todo WorkFlow é um Work: os quatro fluxos se aninham. WorkFlowEngine.run(flow, ctx) só chama flow.execute(ctx).</text>
+
+  <!-- SequentialFlow -->
+  <rect x="20" y="70" width="470" height="280" rx="12" class="panel"/>
+  <text x="40" y="98" class="h">SequentialFlow</text>
+  <text x="40" y="118" class="s">execute(w1).then(w2).then(w3): em ordem, na mesma thread</text>
+  <rect x="45" y="150" width="110" height="44" rx="8" class="box"/>
+  <text x="100" y="177" text-anchor="middle" class="b">work1</text>
+  <rect x="190" y="150" width="110" height="44" rx="8" class="box"/>
+  <text x="245" y="177" text-anchor="middle" class="b">work2</text>
+  <rect x="335" y="150" width="110" height="44" rx="8" class="alt" stroke-dasharray="5 4"/>
+  <text x="390" y="177" text-anchor="middle" class="b">work3</text>
+  <line x1="155" y1="172" x2="188" y2="172" class="ln" marker-end="url(#ab)"/>
+  <line x1="300" y1="172" x2="333" y2="172" class="ln" marker-end="url(#ab)"/>
+  <line x1="245" y1="194" x2="245" y2="228" class="lnr" marker-end="url(#ar)"/>
+  <text x="255" y="216" class="r">FAILED</text>
+  <text x="245" y="248" text-anchor="middle" class="r">work3 é ignorado;</text>
+  <text x="245" y="264" text-anchor="middle" class="n">o fluxo devolve o relatório de work2</text>
+  <text x="40" y="304" class="n">Sem FAILED: devolve o relatório do último Work.</text>
+  <text x="40" y="322" class="n">Exceção lançada por um Work não é capturada:</text>
+  <text x="40" y="338" class="n">propaga para quem chamou run().</text>
+
+  <!-- ParallelFlow -->
+  <rect x="510" y="70" width="470" height="280" rx="12" class="panel"/>
+  <text x="530" y="98" class="h">ParallelFlow</text>
+  <text x="530" y="118" class="s">with(executor): invokeAll, espera todos terminarem</text>
+  <rect x="530" y="180" width="125" height="44" rx="8" class="alt"/>
+  <text x="592" y="200" text-anchor="middle" class="b">ExecutorService</text>
+  <text x="592" y="215" text-anchor="middle" class="s">do chamador</text>
+  <rect x="700" y="140" width="100" height="34" rx="8" class="box"/>
+  <text x="750" y="162" text-anchor="middle" class="b">work1</text>
+  <rect x="700" y="185" width="100" height="34" rx="8" class="box"/>
+  <text x="750" y="207" text-anchor="middle" class="b">work2</text>
+  <rect x="700" y="230" width="100" height="34" rx="8" class="box"/>
+  <text x="750" y="252" text-anchor="middle" class="b">work3</text>
+  <line x1="655" y1="202" x2="698" y2="158" class="ln" marker-end="url(#ab)"/>
+  <line x1="655" y1="202" x2="698" y2="202" class="ln" marker-end="url(#ab)"/>
+  <line x1="655" y1="202" x2="698" y2="246" class="ln" marker-end="url(#ab)"/>
+  <rect x="835" y="180" width="140" height="44" rx="8" class="box"/>
+  <text x="905" y="207" text-anchor="middle" class="b">ParallelFlowReport</text>
+  <line x1="800" y1="157" x2="833" y2="196" class="ln" marker-end="url(#ab)"/>
+  <line x1="800" y1="202" x2="833" y2="202" class="ln" marker-end="url(#ab)"/>
+  <line x1="800" y1="247" x2="833" y2="208" class="ln" marker-end="url(#ab)"/>
+  <text x="530" y="292" class="n">Status COMPLETED só se nenhum relatório for FAILED.</text>
+  <text x="530" y="308" class="n">getError() = primeiro erro; getResultData() = null.</text>
+  <text x="530" y="324" class="n">Todos recebem o mesmo WorkContext (ConcurrentHashMap).</text>
+  <text x="530" y="340" class="a">O chamador faz shutdown() do executor.</text>
+
+  <!-- ConditionalFlow -->
+  <rect x="20" y="370" width="470" height="280" rx="12" class="panel"/>
+  <text x="40" y="398" class="h">ConditionalFlow</text>
+  <text x="40" y="418" class="s">execute(work1).when(predicado).then(work2).otherwise(work3)</text>
+  <rect x="40" y="450" width="120" height="44" rx="8" class="box"/>
+  <text x="100" y="477" text-anchor="middle" class="b">work1</text>
+  <line x1="160" y1="472" x2="178" y2="472" class="ln" marker-end="url(#ab)"/>
+  <polygon points="180,472 240,438 300,472 240,506" class="dia"/>
+  <text x="240" y="476" text-anchor="middle" class="b">predicado?</text>
+  <rect x="340" y="425" width="130" height="36" rx="8" class="box"/>
+  <text x="405" y="448" text-anchor="middle" class="b">then(work2)</text>
+  <rect x="340" y="500" width="130" height="36" rx="8" class="alt"/>
+  <text x="405" y="523" text-anchor="middle" class="b">otherwise(work3)</text>
+  <line x1="290" y1="466" x2="338" y2="443" class="lna" marker-end="url(#aa)"/>
+  <text x="300" y="448" class="a">true</text>
+  <line x1="290" y1="478" x2="338" y2="517" class="ln" marker-end="url(#ab)"/>
+  <text x="262" y="520" class="s">false</text>
+  <text x="40" y="572" class="n">O predicado recebe o WorkReport de work1.</text>
+  <text x="40" y="590" class="n">otherwise é opcional: sem ele, o fluxo devolve</text>
+  <text x="40" y="606" class="n">o relatório de work1.</text>
+  <text x="40" y="626" class="n">Com ele, devolve o relatório do ramo executado.</text>
+
+  <!-- RepeatFlow -->
+  <rect x="510" y="370" width="470" height="280" rx="12" class="panel"/>
+  <text x="530" y="398" class="h">RepeatFlow</text>
+  <text x="530" y="418" class="s">do { r = work.execute(ctx) } while (predicado.apply(r))</text>
+  <g transform="translate(0,16)">
+  <rect x="540" y="455" width="130" height="44" rx="8" class="box"/>
+  <text x="605" y="482" text-anchor="middle" class="b">repeat(work)</text>
+  <line x1="670" y1="477" x2="728" y2="477" class="ln" marker-end="url(#ab)"/>
+  <polygon points="730,477 790,443 850,477 790,511" class="dia"/>
+  <text x="790" y="481" text-anchor="middle" class="b">predicado?</text>
+  <polyline points="790,443 790,434 605,434 605,453" class="lna" marker-end="url(#aa)"/>
+  <text x="697" y="428" text-anchor="middle" class="a">true: executa de novo</text>
+  <line x1="850" y1="477" x2="893" y2="477" class="ln" marker-end="url(#ab)"/>
+  <text x="854" y="469" class="s">false</text>
+  <rect x="895" y="459" width="70" height="36" rx="8" class="alt"/>
+  <text x="930" y="482" text-anchor="middle" class="b">fim</text>
+  </g>
+  <text x="530" y="548" class="n">times(n): executa exatamente n vezes (n ≥ 1).</text>
+  <text x="530" y="566" class="a">until(p): repete ENQUANTO p for true.</text>
+  <text x="530" y="584" class="n">until(COMPLETED) para no primeiro FAILED;</text>
+  <text x="530" y="600" class="n">until(ALWAYS_TRUE) nunca termina.</text>
+  <text x="530" y="620" class="n">Executa ao menos uma vez; não há intervalo entre</text>
+  <text x="530" y="636" class="n">as execuções. Devolve o último relatório.</text>
+</svg>

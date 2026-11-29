@@ -5,14 +5,11 @@ sidebar_position: 18
 
 # archbase-architecture-rules
 
-O módulo **archbase-architecture-rules** fornece regras de validação arquitetural baseadas em Taikai/ArchUnit para garantir que projetos sigam os padrões do Archbase Framework.
+Regras de arquitetura prontas, sobre [Taikai](https://github.com/enofex/taikai) 1.63.0 e ArchUnit 1.4.2, para rodar
+em testes JUnit da aplicação: convenções DDD e Spring do Archbase, nomenclatura, segurança, multitenancy, modelagem de
+agregados e os estilos declarados com as anotações de [archbase-architecture](/docs/modulos/archbase-architecture).
 
-## Por que usar?
-
-- **Prevenir violações**: Detecta problemas arquiteturais antes do merge
-- **Automatizado**: Executa como teste unitário no CI/CD
-- **Consistência**: Garante que toda a equipe siga os mesmos padrões
-- **Feedback rápido**: Mensagens claras sobre o que está errado
+É biblioteca de teste: não tem auto-configuração, bean nem propriedade.
 
 ## Instalação
 
@@ -20,218 +17,182 @@ O módulo **archbase-architecture-rules** fornece regras de validação arquitet
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-architecture-rules</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
     <scope>test</scope>
 </dependency>
 ```
 
-## Uso Básico
+Traz Taikai, `archunit` e `archunit-junit5` 1.4.2, `archbase-domain-driven-design-spec`, `archbase-architecture`,
+`spring-web`, `jakarta.persistence-api` e `junit-jupiter-api`. `archbase-security`, `archbase-multitenancy` e
+`archbase-shared-kernel` são opcionais (não vêm junto).
 
-### API Fluente
+:::warning Versão do ArchUnit
+O pom raiz gerencia `archunit` em 1.4.2. Até a 3.5.0 gerenciava 1.0.1, que não lê bytecode Java 25: importava zero
+classes e as regras **passavam sem examinar nada**. Se o seu projeto fixa outra versão (ou outra dependência traz uma
+antiga), confira com:
 
-```java
-@Test
-void shouldFollowArchbasePatterns() {
-    ArchbaseArchitectureRules.forNamespace("com.minhaempresa.meuprojeto")
-        .withDddRules()         // Entidades, repositórios, camadas
-        .withSpringRules()      // Controllers, Services, @Autowired
-        .withNamingRules()      // Convenções de nomes
-        .withSecurityRules()    // @HasPermission obrigatório
-        .withMultitenancyRules() // TenantPersistenceEntityBase
-        .check();
-}
-```
-
-### Profiles Predefinidos
-
-```java
-// API REST com multitenancy (mais comum)
-ArchbaseRuleProfiles.multitenantRestApi("com.minhaempresa").check();
-
-// API REST sem multitenancy
-ArchbaseRuleProfiles.simpleRestApi("com.minhaempresa").check();
-
-// Microservice simples
-ArchbaseRuleProfiles.simpleService("com.minhaempresa").check();
-
-// Apenas regras DDD (para bibliotecas)
-ArchbaseRuleProfiles.domainOnly("com.minhaempresa").check();
-
-// Todas as regras (modo estrito)
-ArchbaseRuleProfiles.strict("com.minhaempresa").check();
-
-// Regras mínimas (projetos em migração)
-ArchbaseRuleProfiles.lenient("com.minhaempresa").check();
-```
-
-### Estendendo Classe Base
-
-```java
-class MeuProjetoArchitectureTest extends ArchbaseArchitectureTest {
-
-    @Override
-    protected String getBasePackage() {
-        return "com.minhaempresa.meuprojeto";
-    }
-
-    @Override
-    protected boolean enableSecurityRules() {
-        return true; // Valida @HasPermission
-    }
-
-    @Override
-    protected boolean enableMultitenancyRules() {
-        return true; // Valida TenantPersistenceEntityBase
-    }
-
-    @Override
-    protected void configureCustomRules(ArchbaseArchitectureRules rules) {
-        // Regras específicas do projeto
-    }
-}
-```
-
-## Regras Disponíveis
-
-### Regras DDD
-
-| Regra | Descrição |
-|-------|-----------|
-| Entidades JPA | Devem estender `PersistenceEntityBase` ou `TenantPersistenceEntityBase` |
-| Repositórios | Devem implementar `ArchbaseCommonJpaRepository` |
-| **Sem métodos customizados** | Repositórios não devem ter `findByX`, `@Query` - usar QueryDSL no adapter |
-| Separação de camadas | Domain não depende de Infrastructure |
-| Pacotes corretos | Entidades em `domain`, `entity` ou `persistence` |
-
-:::warning Repositórios sem métodos customizados
-Esta regra garante que todas as queries sejam feitas via QueryDSL no adapter:
-
-```java
-// ❌ VIOLAÇÃO - método customizado no repositório
-public interface ProdutoRepository extends ArchbaseCommonJpaRepository<...> {
-    Optional<Produto> findBySku(String sku);  // Não permitido!
-
-    @Query("SELECT p FROM Produto p WHERE p.ativo = true")
-    List<Produto> findAtivos();  // Não permitido!
-}
-
-// ✅ CORRETO - usar QueryDSL no adapter
-@Component
-public class ProdutoQueryAdapter {
-    private final JPAQueryFactory queryFactory;
-
-    public Optional<Produto> findBySku(String sku) {
-        QProduto p = QProduto.produto;
-        return Optional.ofNullable(
-            queryFactory.selectFrom(p)
-                .where(p.sku.eq(sku))
-                .fetchOne()
-        );
-    }
-}
+```bash
+mvn dependency:tree -Dincludes=com.tngtech.archunit
 ```
 :::
 
-### Regras Spring
+## Uso
 
-| Regra | Descrição |
-|-------|-----------|
-| Nomenclatura | Controllers terminam com `Controller`, Services com `Service`, etc |
-| Sem @Autowired em campos | Usar injeção via construtor |
-| Controllers isolados | Não dependem de outros controllers |
-| Camadas | Controllers → Services → Repositories (não pular camadas) |
+### API fluente
 
-### Regras de Segurança
+```java
+import br.com.archbase.architecture.rules.core.ArchbaseArchitectureRules;
+import org.junit.jupiter.api.Test;
 
-| Regra | Descrição |
-|-------|-----------|
-| @HasPermission | Todos os endpoints REST devem ter anotação de segurança |
-| Endpoints públicos | Devem ser explicitamente marcados com `@PermitAll` |
+class ArquiteturaTest {
 
-:::tip Exemplo de controller seguro
+    @Test
+    void segueOsPadroes() {
+        ArchbaseArchitectureRules.forNamespace("com.acme.app")
+            .withDddRules()
+            .withSpringRules()
+            .withNamingRules()
+            .withSecurityRules()
+            .withArchitectureStyleRules(ArchbaseArchitectureRules.ArchitectureStyle.LAYERED)
+            .checkAll(true)
+            .check();
+    }
+}
+```
+
+`check()` monta um `Taikai` com o `namespace` e `failOnEmpty` (padrão `true`) e chama `check()`, que para no
+primeiro erro, ou — com `checkAll(true)` — `checkAll()`, que reúne todos os erros. O padrão de `checkAll` é `false`.
+
+Outros métodos:
+
+| Método | O que faz |
+|---|---|
+| `addRule(TaikaiRule)` | Acrescenta uma regra própria |
+| `failOnEmpty(boolean)` | `false` não falha quando o namespace não tem classes |
+| `importClasses()` | Devolve as `JavaClasses` do namespace (sem testes) para regras ArchUnit avulsas |
+
+### O que cada grupo liga
+
+Sempre, em qualquer `check()`: as regras Java do Taikai `noUsageOfDeprecatedAPIs`,
+`classesShouldImplementHashCodeAndEquals` e `imports.shouldHaveNoCycles`.
+
+| Método | Regras |
+|---|---|
+| `withDddRules()` | `@Entity` atribuível a `PersistenceEntityBase`; interface `*Repository` estende o `Repository` do Archbase ou do Spring Data; repositório sem métodos derivados (`findBy*`, `countBy*`, `...OrderBy...` etc.) nem `@Query`; nada em `..domain..` depende de `..infrastructure..`; `@Entity` em `..domain..`, `..entity..`, `..persistence..` ou `..model..` |
+| `withSpringRules()` | Taikai: sem `@Autowired` em campo; controllers com `@RestController`, nome `*Controller`, sem depender de outro controller; services `*Service`, sem depender de controller; repositories `*Repository`, sem depender de service; configurações `*Configuration`. Mais: controller não depende de `@Repository`; controller só depende de `java..`, `jakarta..`, `org.springframework..`, `org.slf4j..`, `io.swagger..`, `..dto..`, `..service..`, `..exception..`, `br.com.archbase..` |
+| `withNamingRules()` | Taikai: interface sem prefixo `I`, constantes, pacotes. Mais: nada termina em `Impl`; classe em `..dto..` termina em `DTO`/`Dto`; exceção termina em `Exception`; classe em `..test..`/`..tests..` termina em `Test`, `Tests` ou `IT` |
+| `withSecurityRules()` | Endpoints de `@RestController` com segurança que o Archbase aplica (ver [Regras de segurança](#regras-de-segurança)) |
+| `withMultitenancyRules()` | `@Entity` atribuível a `TenantPersistenceEntityBase` |
+| `withTestRules()` | Taikai JUnit 5: classe sem `@Disabled`; método de teste com asserção ou verificação |
+| `withAllRules()` | Os seis acima. **Não** inclui agregados nem estilos |
+| `withAggregateRules()` | `ArchbaseAggregateRules`: entidade (`Entity<A, ID>`) só aparece em campo do agregado `A`; tipo de domínio não guarda referência direta a raiz de agregado (`AggregateRoot` ou `@DomainAggregateRoot`), só id ou associação. Coleções, `Optional`, valores de `Map` e arrays são desembrulhados |
+| `withArchitectureStyleRules(ArchitectureStyle...)` | `ArchbaseArchitectureStyleRules`: `LAYERED`, `LAYERED_STRICT`, `ONION_CLASSICAL`, `ONION_SIMPLIFIED`, `HEXAGONAL` |
+
+### Repositórios sem métodos derivados
+
+A regra de `withDddRules()` recusa `findBy*`, `countBy*` e `@Query` no repositório. O filtro vem de fora da interface,
+por RSQL, `Specification` ou QueryDSL:
+
+```java
+// Violação
+public interface ProdutoRepository extends ArchbaseCommonJpaRepository<Produto, String, Long> {
+    Optional<Produto> findBySku(String sku);
+
+    @Query("select p from Produto p where p.ativo = true")
+    List<Produto> findAtivos();
+}
+
+// Aceito: a interface não declara consultas; o filtro é montado no serviço
+Specification<Produto> spec = ArchbaseRSQLJPASupport.toSpecification("sku==ABC-1");
+Optional<Produto> produto = produtoRepository.findOne(spec);
+```
+
+Se o projeto usa métodos derivados de propósito, não ligue `withDddRules()` inteiro: monte as regras desejadas com os
+métodos estáticos de `ArchbaseDddRules` (ver [Regras avulsas](#regras-avulsas)).
+
+### Regras de segurança
+
+`withSecurityRules()` liga duas regras de `ArchbaseSpringRules`:
+
+- **`controllerMethodsShouldHaveSecurityAnnotations()`** — todo método público não estático de `@RestController` tem
+  `@HasPermission` ou `@PreAuthorize` no método, ou `@RequireProfile`/`@RequireRole`/`@RequirePersona` no método ou
+  na classe;
+- **`restEndpointsShouldHaveExplicitSecurity()`** — a classe passa se tiver `@RequireProfile`/`@RequireRole`/
+  `@RequirePersona`, se o nome contiver `Public`, ou se todos os métodos públicos tiverem uma das anotações acima.
+
+`@PermitAll`, `@RolesAllowed` e `@Secured` **não contam**: o Archbase só liga a segurança de método `prePost`, então
+essas anotações são ignoradas e o endpoint fica protegido só pela cadeia de filtros. Até a 3.5.0 a regra de método
+aceitava `@PermitAll`, e a de classe só passava com uma anotação ignorada ou com `Public` no nome.
+
+Note que a regra de método vale também para controllers com `Public` no nome: um controller público precisa de
+`@PreAuthorize("permitAll()")` (ou outra anotação aceita) em cada método para passar nas duas.
+
+`@HasPermission` é `@Target(METHOD)` — não compila na classe:
+
 ```java
 @RestController
 @RequestMapping("/api/v1/produtos")
-@HasPermission(action = "VIEW", resource = "PRODUTO")
 class ProdutoController {
 
+    @GetMapping
+    @HasPermission(action = "VIEW", resource = "PRODUTO", description = "Listar produtos")
+    ResponseEntity<Page<ProdutoDto>> listar(Pageable pageable) { ... }
+
     @PostMapping
-    @HasPermission(action = "CREATE", resource = "PRODUTO")
-    ResponseEntity<ProdutoDTO> criar(@Valid @RequestBody ProdutoCreateDTO dto) {
-        // ...
-    }
+    @HasPermission(action = "CREATE", resource = "PRODUTO", description = "Criar produto")
+    ResponseEntity<ProdutoDto> criar(@Valid @RequestBody ProdutoDto dto) { ... }
 }
 ```
-:::
 
-### Regras de Nomenclatura
+Quem libera uma rota sem autenticação em tempo de execução é `archbase.security.whitelist`; as regras de arquitetura
+só conferem as anotações.
 
-| Regra | Descrição |
-|-------|-----------|
-| Interfaces | Não devem ter prefixo `I` (use `UserRepository`, não `IUserRepository`) |
-| Classes | Não devem ter sufixo `Impl` (use nomes descritivos) |
-| DTOs | Devem terminar com `DTO` ou `Dto` |
-| Exceções | Devem terminar com `Exception` |
-| Constantes | Devem usar `UPPER_SNAKE_CASE` |
+### Regras de estilo
 
-### Regras de Multitenancy
+O tipo pega a anotação mais próxima (o próprio tipo, depois o pacote e os pacotes pais); tipo sem anotação na cadeia
+é ignorado, então ligar a regra num projeto sem as anotações não acusa nada. O desenho e as anotações estão em
+[archbase-architecture](/docs/modulos/archbase-architecture).
 
-| Regra | Descrição |
-|-------|-----------|
-| Entidades tenant-aware | Devem estender `TenantPersistenceEntityBase` |
+- Camadas (`LAYERED`): só dependência para a mesma camada ou para baixo. `LAYERED_STRICT`: só a imediatamente abaixo.
+- Onion (`ONION_CLASSICAL`, `ONION_SIMPLIFIED`): anel interno não depende de externo.
+- Hexagonal (`HEXAGONAL`): aplicação e portas não dependem de adaptadores; adaptador primário e secundário não
+  dependem um do outro (`@Adapter` genérico fica isento disso).
 
-## Regras Customizadas
+## Perfis (`ArchbaseRuleProfiles`)
+
+Todos com `checkAll(true)`.
+
+| Perfil | Grupos |
+|---|---|
+| `multitenantRestApi(ns)` | DDD, Spring, nomenclatura, segurança, multitenancy |
+| `simpleRestApi(ns)` | DDD, Spring, nomenclatura, segurança |
+| `simpleService(ns)` | DDD, Spring, nomenclatura |
+| `domainOnly(ns)` | DDD, nomenclatura |
+| `strict(ns)` | `withAllRules()` |
+| `lenient(ns)` | Nomenclatura, com `failOnEmpty(false)` |
 
 ```java
-ArchbaseArchitectureRules.forNamespace("com.minhaempresa")
-    .withDddRules()
-    // Regra customizada
-    .addRule(TaikaiRule.of(
-        ArchRuleDefinition.classes()
-            .that().resideInAPackage("..usecase..")
-            .should().haveSimpleNameEndingWith("UseCase")
-    ))
-    .check();
-```
-
-## Integração com CI/CD
-
-Crie um teste que será executado automaticamente no build:
-
-```java title="src/test/java/com/minhaempresa/ArchitectureTest.java"
-package com.minhaempresa;
-
 import br.com.archbase.architecture.rules.core.ArchbaseRuleProfiles;
-import org.junit.jupiter.api.Test;
 
-class ArchitectureTest {
-
-    @Test
-    void shouldFollowArchbasePatterns() {
-        ArchbaseRuleProfiles.multitenantRestApi("com.minhaempresa").check();
-    }
+@Test
+void arquitetura() {
+    ArchbaseRuleProfiles.multitenantRestApi("com.acme.app").check();
 }
 ```
 
-Se alguma regra for violada, o teste falha e o build é bloqueado.
+Os perfis devolvem o `ArchbaseArchitectureRules`; dá para acrescentar grupos antes do `check()`
+(`.withAggregateRules()`, `.withArchitectureStyleRules(...)`).
 
-## Boas Práticas
+## Classe base
 
-| Prática | Descrição |
-|---------|-----------|
-| Execute no CI | Configure para rodar em todo PR |
-| Use `checkAll(true)` | Mostra todos os erros de uma vez |
-| Comece com `lenient()` | Para projetos em migração |
-| Adicione gradualmente | Habilite regras conforme o projeto amadurece |
-| Documente exceções | Se precisar ignorar uma regra, documente o motivo |
+`br.com.archbase.architecture.rules.test.ArchbaseArchitectureTest` é abstrata e já tem o `@Test`. Implemente
+`getBasePackage()`. DDD, Spring e nomenclatura vêm ligados; segurança, multitenancy e testes, desligados — sobrescreva
+`enableSecurityRules()`, `enableMultitenancyRules()`, `enableTestRules()` etc. `failOnEmpty()` e `checkAll()` são
+`true`. `configureCustomRules(rules)` é o gancho para o resto.
 
-## Exemplo Completo
-
-```java title="src/test/java/com/vendax/ArchitectureTest.java"
-package com.vendax;
-
-import br.com.archbase.architecture.rules.test.ArchbaseArchitectureTest;
+```java
 import br.com.archbase.architecture.rules.core.ArchbaseArchitectureRules;
+import br.com.archbase.architecture.rules.test.ArchbaseArchitectureTest;
 import com.enofex.taikai.TaikaiRule;
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition;
 
@@ -254,19 +215,54 @@ class VendaxArchitectureTest extends ArchbaseArchitectureTest {
 
     @Override
     protected void configureCustomRules(ArchbaseArchitectureRules rules) {
-        // Regra específica: Adapters devem terminar com "Adapter"
+        rules.withAggregateRules();
         rules.addRule(TaikaiRule.of(
             ArchRuleDefinition.classes()
-                .that().resideInAPackage("..adapter..")
-                .should().haveSimpleNameEndingWith("Adapter")
-        ));
+                .that().resideInAPackage("..usecase..")
+                .should().haveSimpleNameEndingWith("UseCase")));
     }
 }
 ```
 
-## Próximos Passos
+## Regras avulsas
 
-- [Guias: Testing](/docs/guias/testing) - Estratégias de teste
-- [archbase-test-utils](/docs/modulos/test-utils) - Utilitários de teste
-- [Taikai Documentation](https://enofex.github.io/taikai/) - Documentação oficial do Taikai
-- [ArchUnit User Guide](https://www.archunit.org/userguide/html/000_Index.html) - Guia do ArchUnit
+`ArchbaseDddRules`, `ArchbaseSpringRules`, `ArchbaseNamingRules`, `ArchbaseAggregateRules` e
+`ArchbaseArchitectureStyleRules` expõem cada regra como método estático que devolve `ArchRule`, inclusive algumas que
+nenhum grupo liga: `aggregatesShouldNotReferenceOtherAggregatesDirectly`, `domainShouldNotHaveCyclicDependencies`,
+`controllersShouldBePackagePrivate`, `enumsShouldResideInCorrectPackages`, `mappersShouldEndWithMapper`,
+`adaptersShouldEndWithAdapter`, `portsShouldEndWithPort`, `valueObjectsShouldResideInCorrectPackages`.
+
+```java
+ArchbaseArchitectureRules.forNamespace("com.acme.app")
+    .withSpringRules()
+    .addRule(TaikaiRule.of(ArchbaseNamingRules.adaptersShouldEndWithAdapter()))
+    .addRule(TaikaiRule.of(ArchbaseDddRules.entitiesShouldExtendPersistenceBase()))
+    .checkAll(true)
+    .check();
+```
+
+## Limitações
+
+- **Entidades por empresa.** `CompanyPersistenceEntityBase` não estende `PersistenceEntityBase` nem
+  `TenantPersistenceEntityBase`; entidades que a estendem violam as regras DDD e de multitenancy.
+- `withAggregateRules()` acusa cada `@ManyToOne` para outro agregado em modelos em que a entidade JPA é o próprio
+  agregado. Por isso fica fora de `withAllRules()`.
+- `ExampleArchitectureTest` (pacote `examples`) está em `src/main` com `@Disabled`; serve só de leitura.
+- O módulo `archbase-validation-ddd-model` (`ArchbaseRules`) tem predicados antigos para o modelo de agregados que,
+  na 3.5.0, não selecionam campo nenhum e falham com "failed to check any classes". Use `withAggregateRules()`.
+
+## Boas práticas
+
+| Prática | Descrição |
+|---|---|
+| Rode no CI | O teste falha e bloqueia o build quando uma regra é violada |
+| `checkAll(true)` | Mostra todos os erros de uma vez |
+| Comece com `lenient()` | Em projetos em migração; ligue os grupos aos poucos |
+| Confira a versão do ArchUnit | 1.4.2; com 1.0.1 nada é examinado |
+
+## Próximos passos
+
+- [archbase-architecture](/docs/modulos/archbase-architecture) — as anotações de estilo
+- [Guias: Testes](/docs/guias/testing)
+- [Documentação do Taikai](https://enofex.github.io/taikai/)
+- [Guia do ArchUnit](https://www.archunit.org/userguide/html/000_Index.html)

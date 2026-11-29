@@ -5,506 +5,398 @@ sidebar_position: 7
 
 # Guia de Segurança
 
-Guia completo para implementar autenticação e autorização com Archbase Security.
+Do zero até endpoints protegidos com `archbase-security` 3.5.0: dependência, propriedades, login, anotações,
+concessão de permissões, endpoints públicos e testes. A referência completa do módulo está em
+[archbase-security](/docs/modulos/security).
 
-## Fluxo de Autenticação
+:::info O que o framework já entrega
+Você **não** escreve controller de login, refresh, logout, reset de senha nem MFA: eles vêm prontos em
+`/api/v1/auth/**` e `/api/v1/mfa/**`. Também não precisa de `@ControllerAdvice` para erros de segurança — o
+`archbase-error-handling` responde 401/403 com código. O seu trabalho é configurar, anotar e conceder.
+:::
 
-![Fluxo de Autenticação](/img/authentication-flow.svg)
+## 1. Dependência
 
----
-
-## 1. Configuração Mínima
-
-### application.yml
-
-```yaml
-archbase:
-  security:
-    enabled: true
-    jwt:
-      secret: minha-chave-secreta-de-pelo-menos-256-bits
-      expiration: 900000        # 15 minutos
-      refresh-expiration: 604800000  # 7 dias
-    method:
-      enabled: true              # Habilita @HasPermission
+```xml
+<dependency>
+    <groupId>br.com.archbase</groupId>
+    <artifactId>archbase-starter</artifactId>
+    <version>3.5.0</version>
+</dependency>
 ```
 
----
+O `archbase-starter` traz core, segurança e multitenancy. A segurança fica ligada por padrão
+(`archbase.security.enabled=true`).
 
-## 2. Controller de Autenticação
+## 2. Propriedades mínimas
 
-```java
-@RestController
-@RequestMapping("/api/v1/auth")
-@RequiredArgsConstructor
-public class AuthController {
+Todas obrigatórias e **sem valor padrão**: sem elas a aplicação não sobe (placeholder não resolvido).
 
-    private final AuthenticationService authenticationService;
+```properties
+# Base64 padrão de >= 32 bytes (HS256). Gere com: openssl rand -base64 48
+archbase.security.jwt.secret-key=${JWT_SECRET}
+# Milissegundos
+archbase.security.jwt.token-expiration=3600000
+archbase.security.jwt.refresh-expiration=604800000
 
-    @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
-        LoginResponse response = authenticationService.authenticate(request);
-        return ResponseEntity.ok(response);
-    }
+# Lidas pela configuração padrão. A whitelist pode ficar vazia, mas precisa existir.
+archbase.security.whitelist=
+archbase.security.cors.allowed-origins=https://app.exemplo.com
+archbase.security.cors.allowed-methods=GET,POST,PUT,PATCH,DELETE,OPTIONS
+archbase.security.cors.allowed-headers=Authorization,Content-Type,X-TENANT-ID,X-COMPANY-ID
+archbase.security.cors.allow-credentials=true
 
-    @PostMapping("/refresh")
-    public ResponseEntity<AccessTokenResponse> refresh(
-            @RequestBody RefreshTokenRequest request) {
-        AccessTokenResponse response =
-            authenticationService.refreshAccessToken(request.getRefreshToken());
-        return ResponseEntity.ok(response);
-    }
-
-    @PostMapping("/logout")
-    public ResponseEntity<Void> logout(@RequestBody RefreshTokenRequest request) {
-        authenticationService.logout(request.getRefreshToken());
-        return ResponseEntity.ok().build();
-    }
-}
+# Pacotes dos controllers anotados. Sem ela, o catálogo fica vazio e toda @HasPermission nega.
+archbase.security.scan-packages=com.suaempresa.seuapp
 ```
 
-### DTOs
+:::danger Nomes que não existem
+`archbase.security.jwt.secret`, `archbase.security.jwt.expiration`, `archbase.security.method.enabled` e
+`archbase.security.permission.cache.*` **não existem** — o código não os lê. Versões antigas desta documentação os
+citavam.
+:::
 
-```java
-@Data
-public class LoginRequest {
-    private String email;
-    private String password;
-    private String context;        // Opcional: STORE_APP, CUSTOMER_APP, etc.
-    private String contextData;    // Opcional: JSON com dados adicionais
-}
+Se a aplicação usa MFA, configure também a chave AES do segredo TOTP:
 
-@Data
-public class LoginResponse {
-    private String accessToken;
-    private String refreshToken;
-    private String tokenType = "Bearer";
-    private Long expiresIn;
-    private UsuarioDTO usuario;
-    private Map<String, Object> additionalData;  // Dados enriquecidos
-}
+```properties
+archbase.security.crypto.key=${ARCHBASE_CRYPTO_KEY}   # Base64 de 16/24/32 bytes: openssl rand -base64 32
+```
 
-@Data
-public class RefreshTokenRequest {
-    private String refreshToken;
-}
+## 3. Login, refresh e logout
 
-@Data
-public class AccessTokenResponse {
-    private String accessToken;
-    private String tokenType = "Bearer";
-    private Long expiresIn;
+![Login, sessão e logout](/img/authentication-flow.svg)
+
+```bash
+# Login. tenantId é opcional: sem ele, o servidor descobre o tenant pelo e-mail.
+curl -X POST https://api.exemplo.com/api/v1/auth/authenticate \
+  -H "Content-Type: application/json" \
+  -d '{"email":"ana@exemplo.com","password":"segredo","tenantId":"acme"}'
+```
+
+```json
+{
+  "access_token": "eyJ...",
+  "refresh_token": "eyJ...",
+  "expires_in": 1767225600000,
+  "token_type": "BEARER",
+  "user": { "...": "..." },
+  "tenant": { "tenantId": "acme", "nome": null, "descricao": null }
 }
 ```
 
----
+```bash
+# Chamada autenticada
+curl https://api.exemplo.com/api/v1/veiculos -H "Authorization: Bearer $ACCESS_TOKEN"
 
-## 3. Protegendo Endpoints
+# Renovação: o campo do corpo é "token". O par é rotacionado.
+curl -X POST https://api.exemplo.com/api/v1/auth/refresh-token \
+  -H "Content-Type: application/json" -d "{\"token\":\"$REFRESH_TOKEN\"}"
 
-### Configuração de Segurança
-
-```java
-@Configuration
-@EnableWebSecurity
-@EnableMethodSecurity
-public class SecurityConfiguration extends ArchbaseSecurityConfig {
-
-    @Bean
-    public CustomSecurityConfiguration customSecurityConfiguration() {
-        return CustomSecurityConfiguration.builder()
-            .publicEndpoints(
-                "/api/v1/auth/**",
-                "/api/v1/public/**",
-                "/actuator/health",
-                "/error"
-            )
-            .corsAllowedOrigins("http://localhost:3000")
-            .build();
-    }
-}
+# Logout: revoga access e refresh de todas as sessões do usuário
+curl -X POST https://api.exemplo.com/api/v1/auth/logout -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
-### Protegendo Controllers
+Pontos que costumam surpreender:
+
+- `expires_in` é o **instante** de expiração em epoch ms, não uma duração.
+- E-mail cadastrado em mais de um tenant, sem `tenantId` no corpo, responde `400 TENANT_SELECTION_REQUIRED`. O
+  cabeçalho `X-TENANT-ID` **não** entra na escolha do tenant do login — mande `tenantId` no corpo. `/login` e
+  `/login-flexible` também aceitam `tenantId`.
+- Usuário com MFA recebe `mfa_required` e `challenge_token`; complete em `POST /api/v1/auth/mfa/verify` com
+  `{"challengeToken": "...", "code": "123456"}`.
+- Logout: se a aplicação já tem um endpoint em `/api/v1/auth/logout`, ele deixa de ser chamado (o `LogoutFilter`
+  intercepta antes). Mude `archbase.security.logout.url` ou desligue com `archbase.security.logout.enabled=false`.
+
+## 4. Protegendo endpoints
 
 ```java
+import br.com.archbase.security.access.AccessLevel;
+import br.com.archbase.security.annotation.ArchbaseResource;
+import br.com.archbase.security.annotation.HasPermission;
+
 @RestController
 @RequestMapping("/api/v1/pedidos")
-@HasPermission(action = "VIEW", resource = "PEDIDO")  // Padrão para todos
+@ArchbaseResource(value = "vendas.pedido", description = "Pedido de venda")
 public class PedidoController {
 
+    private final PedidoService pedidoService;
+
+    public PedidoController(PedidoService pedidoService) {
+        this.pedidoService = pedidoService;
+    }
+
     @GetMapping
-    public Page<PedidoDTO> listar(Pageable pageable) {
-        // Herda VIEW:PEDIDO do controller
+    @HasPermission(action = "view", description = "Listar pedidos")
+    public Page<PedidoDto> listar(Pageable pageable) {
         return pedidoService.listar(pageable);
     }
 
-    @GetMapping("/{id}")
-    public PedidoDTO buscarPorId(@PathVariable UUID id) {
-        return pedidoService.buscarPorId(id);
-    }
-
     @PostMapping
-    @HasPermission(action = "CREATE", resource = "PEDIDO")  // Sobrescreve
-    public ResponseEntity<PedidoDTO> criar(@RequestBody CriarPedidoRequest request) {
-        PedidoDTO criado = pedidoService.criar(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(criado);
+    @HasPermission(action = "create", description = "Criar pedido")
+    public ResponseEntity<PedidoDto> criar(@RequestBody PedidoDto dto) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(pedidoService.criar(dto));
     }
 
-    @PutMapping("/{id}")
-    @HasPermission(action = "UPDATE", resource = "PEDIDO")
-    public PedidoDTO atualizar(@PathVariable UUID id,
-                                @RequestBody AtualizarPedidoRequest request) {
-        return pedidoService.atualizar(id, request);
-    }
-
-    @DeleteMapping("/{id}")
-    @HasPermission(action = "DELETE", resource = "PEDIDO")
-    public ResponseEntity<Void> deletar(@PathVariable UUID id) {
-        pedidoService.deletar(id);
-        return ResponseEntity.noContent().build();
+    @PostMapping("/{id}/cancelar")
+    @HasPermission(action = "cancelar", description = "Cancelar pedido",
+                   minimumLevel = AccessLevel.SUPERVISOR)
+    public void cancelar(@PathVariable String id) {
+        pedidoService.cancelar(id);
     }
 }
 ```
 
-### Endpoints Públicos
+- `@HasPermission` é **só de método** (`@Target(METHOD)`) — na classe, não compila. O recurso comum vai em
+  `@ArchbaseResource`, na classe; `resource` vazio na anotação herda dele.
+- `description` é **obrigatória**: vira a descrição da ação que o administrador lê ao conceder.
+- `minimumLevel` só tem efeito com `archbase.security.access-level.enabled=true`.
+- Para restringir por perfil ou papel, some `@RequireProfile` / `@RequireRole` (pacote
+  `br.com.archbase.security.annotations`), que aceitam também a classe. Elas só **negam**: quem concede é
+  `@HasPermission`. `@RequireRole` exige um bean `ArchbaseRoleResolver` — ver
+  [As anotações](/docs/modulos/security#as-anotações).
 
-```java
-@RestController
-@RequestMapping("/api/v1/public")
-public class PublicController {
+![Os cinco portões](/img/security-five-gates.svg)
 
-    @GetMapping("/health")
-    @PermitAll
-    public String health() {
-        return "OK";
-    }
-}
+### Primeira subida num sistema existente
+
+A sincronização do catálogo **desativa** ações e recursos sem anotação correspondente. Num sistema que ainda não
+anotou nada, ela desativaria o catálogo inteiro. Antes de anotar o primeiro endpoint:
+
+```properties
+archbase.security.sync.mode=report   # só registra em log o que faria
 ```
 
----
+Leia a lista no log, confirme, e volte para `apply` (padrão).
 
-## 4. Obtendo Usuário Autenticado
+## 5. Concedendo permissões
 
-### No Controller
+Na subida, cada `@HasPermission` vira um recurso + ação no catálogo (`SEGURANCA_RECURSO`, `SEGURANCA_ACAO`). Quem
+concede é o administrador, a usuário, grupo ou perfil, sempre pelo **id da ação**:
 
-```java
-@RestController
-public class MeController {
-
-    @GetMapping("/me")
-    public ResponseEntity<UsuarioDTO> getMe(
-            @AuthenticationPrincipal Usuario usuario) {
-        return ResponseEntity.ok(UsuarioDTO.fromEntity(usuario));
-    }
-
-    @GetMapping("/me/permissions")
-    public ResponseEntity<Set<PermissaoDTO>> getMinhasPermissoes(
-            @AuthenticationPrincipal Usuario usuario) {
-        return ResponseEntity.ok(
-            usuario.getPermissions().stream()
-                .map(PermissaoDTO::fromEntity)
-                .collect(Collectors.toSet())
-        );
-    }
-}
+```http
+GET  /api/v1/resource/permissions                 lista o catálogo com os ids
+POST /api/v1/resource/permissions                 concede
+DELETE /api/v1/resource/permissions/{id}          revoga
 ```
 
-### No Service
+```json
+{ "actionId": "<id da ação>", "securityId": "<id do usuário, grupo ou perfil>", "type": "GROUP" }
+```
+
+`type` é `USER`, `GROUP` ou `PROFILE`. O corpo aceita também `effect` (`GRANT` ou `DENY` — a negação vence qualquer
+concessão) e `companyId` / `projectId` para estreitar o escopo.
+
+Usuário sem concessão recebe **403 `ACCESS_DENIED`**. Para descobrir por quê, ligue temporariamente
+`archbase.security.diagnostics.enabled=true` e use, como administrador:
+
+```http
+POST /api/v1/security/diagnostics/simulate
+{ "email": "ana@exemplo.com", "resource": "vendas.pedido", "action": "cancelar" }
+```
+
+A resposta diz em que portão parou (`NO_GRANT`, `LEVEL_TOO_LOW`, `EXPLICIT_DENY`, `OUT_OF_SCOPE`…).
+
+## 6. Endpoints públicos
+
+Endpoint público vai na whitelist — **não** em anotação:
+
+```properties
+archbase.security.whitelist=/api/v1/public/**,/api/v1/webhook/**
+```
+
+- `@PermitAll`, `@RolesAllowed` e `@Secured` são **ignorados** (o `MethodSecurityConfig` liga só `prePostEnabled`).
+- A whitelist libera o caminho, mas não desliga anotação de método: um endpoint público com `@HasPermission` continua
+  negando quem não está autenticado.
+- A configuração padrão já libera `/api/v1/auth/**`, `/api/v1/apiToken/activate` e `/error`, mais grupos controlados
+  por `archbase.security.public-paths.*` (Swagger, `/actuator/**`, arquivos estáticos, auto-cadastro e rotas legadas —
+  todos `true` por padrão). Feche o que não usa: ver [Endurecimento](/docs/configuracao/security-hardening).
+- Na subida sai a linha de log `Superfície anônima da API`, com tudo o que ficou acessível sem autenticação.
+
+## 7. Usuário autenticado no código
 
 ```java
+import br.com.archbase.ddd.context.ArchbaseTenantContext;
+import br.com.archbase.security.auth.ArchbaseCurrentUser;
+import br.com.archbase.security.persistence.UserEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
+
 @Service
-@RequiredArgsConstructor
 public class PedidoService {
 
-    private final PedidoRepository pedidoRepository;
-
-    public Pedido criar(CriarPedidoRequest request) {
-        // Obter usuário autenticado
-        ArchbaseAuthentication auth =
-            SecurityContextHolder.getAuthentication();
-
-        UUID usuarioId = auth.getUserId();
-        String tenantId = auth.getTenantId();
-
-        Pedido pedido = new Pedido(usuarioId, tenantId, request);
-        return pedidoRepository.save(pedido);
+    public PedidoDto criar(PedidoDto dto) {
+        UserEntity usuario = ArchbaseCurrentUser
+                .of(SecurityContextHolder.getContext().getAuthentication())
+                .orElseThrow(() -> new IllegalStateException("Sem usuário local autenticado"));
+        String tenantId = ArchbaseTenantContext.getTenantId();
+        // ...
     }
 }
 ```
 
----
+`ArchbaseCurrentUser.of` cobre login local, token de API e IdP externo com usuário vinculado. Num controller, também
+dá para receber `@AuthenticationPrincipal UserEntity usuario`, mas só nas autenticações cujo principal é `UserEntity`.
 
-## 5. Gerenciando Permissões
+## 8. Configuração própria da cadeia
 
-### Criando Permissões
+Antes de substituir a cadeia padrão, veja se uma propriedade resolve: whitelist, `public-paths.*`, `cors.*` e
+`logout.*`. Substituir faz a aplicação **perder todas essas propriedades**.
 
 ```java
-@Service
-@RequiredArgsConstructor
-public class UsuarioService {
+import br.com.archbase.security.config.ArchbaseJwtAuthenticationFilter;
+import br.com.archbase.security.config.BaseArchbaseSecurityConfiguration;
+import br.com.archbase.security.config.CustomAccessDeniedHandler;
+import br.com.archbase.security.config.CustomSecurityConfiguration;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 
-    private final UserRepository repository;
-    private final PermissionRepository permissionRepository;
+import java.util.List;
 
-    @Transactional
-    public void adicionarPermissao(UUID usuarioId, String action, String resource) {
-        Usuario usuario = repository.findById(usuarioId)
-            .orElseThrow(() -> new NotFoundException("Usuário não encontrado"));
+@Configuration
+@EnableWebSecurity
+public class MinhaConfiguracaoSeguranca extends BaseArchbaseSecurityConfiguration
+                                        implements CustomSecurityConfiguration {
 
-        Permission permissao = permissionRepository
-            .findByActionAndResource(action, resource)
-            .orElseGet(() -> permissionRepository.save(
-                new Permission(action, resource)
-            ));
+    private final CustomAccessDeniedHandler accessDeniedHandler;
+    private final ArchbaseJwtAuthenticationFilter jwtAuthenticationFilter;
 
-        usuario.addPermission(permissao);
-        repository.save(usuario);
+    public MinhaConfiguracaoSeguranca(CustomAccessDeniedHandler accessDeniedHandler,
+                                      ArchbaseJwtAuthenticationFilter jwtAuthenticationFilter) {
+        this.accessDeniedHandler = accessDeniedHandler;
+        this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+    }
+
+    @Override
+    protected CustomAccessDeniedHandler getAccessDeniedHandler() { return accessDeniedHandler; }
+
+    @Override
+    protected ArchbaseJwtAuthenticationFilter getJwtAuthenticationFilter() { return jwtAuthenticationFilter; }
+
+    @Override
+    protected List<String> getAllowedOrigins() { return List.of("https://app.exemplo.com"); }
+
+    @Override
+    protected List<String> getAllowedMethods() { return List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"); }
+
+    @Override
+    protected List<String> getAllowedHeaders() {
+        return List.of("Authorization", "Content-Type", "X-TENANT-ID", "X-COMPANY-ID");
+    }
+
+    @Override
+    protected boolean getAllowCredentials() { return true; }
+
+    /** A lista INTEIRA do que fica anônimo: nada da whitelist padrão é herdado. */
+    @Override
+    protected List<String> getWhiteListUrls() {
+        return List.of("/api/v1/auth/**", "/api/v1/apiToken/activate", "/error", "/actuator/health");
+    }
+
+    /** Exceções que voltam a exigir autenticação dentro de um padrão liberado. */
+    @Override
+    protected List<String> getProtectedPathsWithinWhitelist() {
+        return List.of("/api/v1/auth/register");
+    }
+
+    @Override
+    protected void configureAuthorizationRules(HttpSecurity http) throws Exception {
+        http.authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/v1/interno/**").denyAll()
+                .anyRequest().authenticated());
     }
 }
 ```
 
-### Permissões com Tenant
+- Nas regras de URL, use só `permitAll()`, `authenticated()` e `denyAll()`: `hasRole`/`hasAuthority` **negam sempre**
+  (`UserEntity.getAuthorities()` é vazio).
+- Não sobrescreva `configure(HttpSecurity)` sem chamar `super.configure(http)`: você perde logout, entry point (token
+  expirado viraria 403) e as exceções da whitelist.
+- As anotações continuam valendo: o `MethodSecurityConfig` não depende da cadeia de filtros.
 
-```java
-@HasPermission(
-    action = "ADMIN",
-    resource = "PEDIDO",
-    tenantId = "#tenantId"  // SpEL - usa parâmetro do método
-)
-public Page<Pedido> listarPorTenant(@PathVariable String tenantId, Pageable pageable) {
-    return pedidoRepository.findByTenantId(tenantId, pageable);
-}
+![Cadeia de segurança](/img/security-filter-chain.svg)
+
+## 9. Token de API (integrações)
+
+```http
+POST /api/v1/apiToken/create?email=integracao@exemplo.com&expirationDate=2027-12-31T23:59:59&name=ERP&description=Integração ERP
 ```
 
----
-
-## 6. API Tokens (Integrações)
-
-### Criar API Token
-
-```java
-@RestController
-@RequestMapping("/api/v1/integration")
-@RequiredArgsConstructor
-public class ApiTokenController {
-
-    private final ApiTokenService apiTokenService;
-
-    @PostMapping("/tokens")
-    @HasPermission(action = "CREATE", resource = "API_TOKEN")
-    public ResponseEntity<ApiTokenDTO> criarToken(
-            @RequestBody CriarApiTokenRequest request) {
-
-        ApiToken token = apiTokenService.criar(
-            request.getNome(),
-            request.getExpiracaoEmDias()
-        );
-
-        return ResponseEntity.ok(ApiTokenDTO.fromEntity(token));
-    }
-
-    @GetMapping("/tokens")
-    public List<ApiTokenDTO> listarTokens() {
-        return apiTokenService.findByUser(
-            SecurityContextHolder.getUserId()
-        );
-    }
-}
-```
-
-### Usando API Token
+A resposta traz o valor **uma única vez** (só o hash é gravado); o token nasce inativo e é ativado por
+`GET /api/v1/apiToken/activate?token=...&tenantId=...`. Uso:
 
 ```bash
-curl -X GET https://api.example.com/api/v1/pedidos \
-  -H "Authorization: Bearer ${API_TOKEN}" \
-  -H "X-Tenant-ID: tenant-1"
+curl https://api.exemplo.com/api/v1/pedidos -H "Authorization: Bearer 3f2b8c1e-0d4a-4c55-9b7e-2a1f6c9d8e70"
 ```
 
----
+A requisição roda como o usuário dono do token, com as permissões dele. Criação, revogação e listagem são endpoints
+administrativos: com o padrão `archbase.security.admin-endpoints.policy=permit`, qualquer autenticado os chama.
 
-## 7. Reset de Senha
+## 10. Senha
 
-### Solicitar Reset
+| Fluxo | Endpoint | Observação |
+|---|---|---|
+| Esqueci a senha | `POST /api/v1/auth/sendResetPasswordEmail/{email}` e `POST /api/v1/auth/resetPassword` (`email`, `passwordResetToken`, `newPassword`) | Código de 8 dígitos, 1 hora. O e-mail é enviado pela sua implementação de `ArchbaseEmailService` — o bean padrão lança `UnsupportedOperationException` |
+| Troca autenticada | `PATCH /api/v1/user` (`currentPassword`, `newPassword`, `confirmationPassword`) | Recusa responde **400** com a mensagem (antes da 3.5.0, 500). Não desloga, salvo com `password-change.revoke-sessions=true` |
 
-```java
-@RestController
-@RequestMapping("/api/v1/auth/password")
-@RequiredArgsConstructor
-public class PasswordResetController {
+A política de força (`archbase.security.password.*`) vem inteiramente desligada.
 
-    private final PasswordResetService passwordResetService;
+## 11. Respostas de erro
 
-    @PostMapping("/reset-request")
-    public ResponseEntity<Void> solicitarReset(
-            @RequestBody PasswordResetRequest request) {
+| Situação | Status e código |
+|---|---|
+| Sem token, token inválido ou expirado | `401` |
+| Token revogado (logout, outro login de sessão única) | `401` com `SESSAO_ENCERRADA` |
+| Anotação negou | `403 ACCESS_DENIED` |
+| `X-TENANT-ID` diferente do tenant do token | `401` (JWT próprio, token de API) ou `403 TENANT_MISMATCH` (token externo) |
+| Empresa alheia com `company.validation=enforce` | `403 COMPANY_NOT_ALLOWED` |
+| Login: senha errada / credencial expirada / tentativas | `401` / `403 CREDENTIALS_EXPIRED` / `429 TOO_MANY_ATTEMPTS` |
 
-        String token = passwordResetService.criarTokenReset(request.getEmail());
-        emailService.enviarEmailReset(request.getEmail(), token);
+## 12. Testes
 
-        return ResponseEntity.ok().build();
-    }
-
-    @PostMapping("/reset-confirm")
-    public ResponseEntity<Void> confirmarReset(
-            @RequestBody ConfirmPasswordResetRequest request) {
-
-        boolean sucesso = passwordResetService.resetarSenha(
-            request.getToken(),
-            request.getNovaSenha()
-        );
-
-        if (!sucesso) {
-            throw new BadRequestException("Token inválido ou expirado");
-        }
-
-        return ResponseEntity.ok().build();
-    }
-}
-```
-
-### Trocar Senha (Logado)
-
-```java
-@PostMapping("/change-password")
-public ResponseEntity<Void> trocarSenha(
-        @AuthenticationPrincipal Usuario usuario,
-        @RequestBody ChangePasswordRequest request) {
-
-    if (!passwordEncoder.matches(request.getSenhaAtual(), usuario.getPassword())) {
-        throw new BadRequestException("Senha atual incorreta");
-    }
-
-    usuario.setPassword(passwordEncoder.encode(request.getNovaSenha()));
-    usuarioRepository.save(usuario);
-
-    return ResponseEntity.ok().build();
-}
-```
-
----
-
-## 8. Logout com Revogação
-
-```java
-@Service
-@RequiredArgsConstructor
-public class LogoutService {
-
-    private final RefreshTokenRepository refreshTokenRepository;
-
-    @Transactional
-    public void logout(String refreshToken) {
-        RefreshToken token = refreshTokenRepository.findByToken(refreshToken)
-            .orElseThrow(() -> new BadRequestException("Token inválido"));
-
-        token.setRevoked(true);
-        token.setRevokedAt(LocalDateTime.now());
-
-        refreshTokenRepository.save(token);
-    }
-}
-```
-
----
-
-## 9. Testando Segurança
-
-### Test de Integração
+`@WithMockArchbaseUser` (`archbase-test-utils`) põe no contexto um `ArchbaseTestPrincipal`, que **não** é
+`UserEntity`. Serve para lógica que só precisa de alguém autenticado; endpoints com `@HasPermission` **negam** com ele
+(`PRINCIPAL_NOT_SUPPORTED`). Para testar autorização, grave o usuário, a ação e a concessão no banco de teste e chame
+pela API com o token do login:
 
 ```java
 @SpringBootTest
 @AutoConfigureMockMvc
-class PedidoControllerSecurityTest {
+class PedidoSecurityTest {
 
-    @Autowired
-    private MockMvc mockMvc;
-
-    @Autowired
-    private JwtTokenProvider tokenProvider;
+    @Autowired MockMvc mockMvc;
 
     @Test
-    @WithMockUser(username = "admin", roles = {"ADMIN"})
-    void adminPodeCriarPedido() throws Exception {
-        mockMvc.perform(post("/api/v1/pedidos")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"clienteId\": \"123\"}"))
-            .andExpect(status().isCreated());
+    void semTokenResponde401() throws Exception {
+        mockMvc.perform(get("/api/v1/pedidos")).andExpect(status().isUnauthorized());
     }
 
     @Test
-    void usuarioSemPermissaoNaoPodeCriar() throws Exception {
-        String token = criarTokenParaUsuario("user", Set.of());
-
-        mockMvc.perform(post("/api/v1/pedidos")
-                .header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{}"))
-            .andExpect(status().isForbidden());
+    void semConcessaoResponde403() throws Exception {
+        String token = loginComo("sem-permissao@exemplo.com", "senha");   // POST /api/v1/auth/authenticate
+        mockMvc.perform(get("/api/v1/pedidos").header("Authorization", "Bearer " + token))
+               .andExpect(status().isForbidden());
     }
 
-    @Test
-    void usuarioSemTokenNaoPodeAcessar() throws Exception {
-        mockMvc.perform(get("/api/v1/pedidos"))
-            .andExpect(status().isUnauthorized());
-    }
-
-    private String criarTokenParaUsuario(String username, Set<Role> roles) {
-        Usuario usuario = new Usuario(username, roles);
-        return tokenProvider.generateToken(usuario);
+    // O usuário precisa existir no banco de teste (tabela SEGURANCA), com senha BCrypt.
+    private String loginComo(String email, String senha) throws Exception {
+        String corpo = mockMvc.perform(post("/api/v1/auth/authenticate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"" + senha + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(corpo, "$.access_token");   // com.jayway.jsonpath.JsonPath
     }
 }
 ```
 
----
+## 13. Antes de produção
 
-## 10. Tratamento de Erros
+Atualizar a dependência **não liga** as proteções: várias vêm com padrão compatível e ficam inertes (o log de subida
+lista quais). Siga [Endurecimento de segurança](/docs/configuracao/security-hardening).
 
-```java
-@ControllerAdvice
-public class SecurityExceptionHandler {
+## Próximos passos
 
-    @ExceptionHandler(TokenExpiredException.class)
-    public ResponseEntity<ErrorResponse> handleTokenExpired() {
-        return ResponseEntity
-            .status(HttpStatus.UNAUTHORIZED)
-            .body(new ErrorResponse("TOKEN_EXPIRED", "Token expirado"));
-    }
-
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ErrorResponse> handleAccessDenied() {
-        return ResponseEntity
-            .status(HttpStatus.FORBIDDEN)
-            .body(new ErrorResponse("ACCESS_DENIED", "Acesso negado"));
-    }
-
-    @ExceptionHandler(InvalidTokenException.class)
-    public ResponseEntity<ErrorResponse> handleInvalidToken() {
-        return ResponseEntity
-            .status(HttpStatus.UNAUTHORIZED)
-            .body(new ErrorResponse("INVALID_TOKEN", "Token inválido"));
-    }
-}
-```
-
----
-
-## 11. Boas Práticas
-
-| Prática | Descrição |
-|---------|-----------|
-| **Tokens curtos** | Access tokens de 15-30 minutos |
-| **Refresh tokens** | Use refresh tokens de 7-30 dias |
-| **HTTPS** | Sempre use HTTPS em produção |
-| **Secret forte** | Mínimo 256 bits gerado aleatoriamente |
-| **Revogação** | Implemente revogação de tokens no logout |
-| **Rate limiting** | Limite requisições de login |
-| **Auditoria** | Logue tentativas de acesso |
-| **Permissões** | Use o princípio do menor privilégio |
-
----
-
-## Próximos Passos
-
-- [Configuração de Segurança](/docs/configuracao/security-config) - YAML e ambiente
-- [Módulo Security](/docs/modulos/security) - Anotações avançadas
-- [Multi-Tenancy](/docs/guias/multitenancy-setup) - Segurança multi-tenant
+- [Módulo archbase-security](/docs/modulos/security) — referência
+- [Configuração de Segurança](/docs/configuracao/security-config) — todas as propriedades
+- [Multi-Tenancy](/docs/guias/multitenancy-setup) — tenant e empresa nas requisições
+- [archbase-security-oidc](/docs/modulos/security-oidc) — login por IdP externo

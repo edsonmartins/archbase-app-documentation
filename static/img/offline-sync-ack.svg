@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 1100 560" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="seta" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1100" height="560" rx="14" fill="#ffffff"/>
+  <text x="550" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">Uma operação do lote: do POST /api/v1/sync/operations ao ACK</text>
+  <text x="550" y="56" text-anchor="middle" font-size="12" fill="#555">SyncOperationProcessor percorre as operações em ordem; cada uma roda em SyncOperationExecutor.execute (REQUIRES_NEW)</text>
+
+  <!-- coluna de decisões -->
+  <rect x="40" y="80" width="300" height="60" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="54" y="104" font-size="12" font-weight="600" fill="#1a1a1a">dependsOn está no mesmo lote</text>
+  <text x="54" y="124" font-size="11" fill="#333">e não terminou PROCESSED/SKIPPED?</text>
+
+  <rect x="40" y="170" width="300" height="60" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="54" y="194" font-size="12" font-weight="600" fill="#1a1a1a">(tenant, operationId) já está</text>
+  <text x="54" y="214" font-size="11" fill="#333">em processed_sync_operation?</text>
+
+  <rect x="40" y="260" width="300" height="60" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="54" y="284" font-size="12" font-weight="600" fill="#1a1a1a">Existe SyncOperationHandler</text>
+  <text x="54" y="304" font-size="11" fill="#333">com type() igual a op.type?</text>
+
+  <rect x="40" y="350" width="300" height="80" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="2"/>
+  <text x="54" y="374" font-size="12" font-weight="600" fill="#1a1a1a">handler.handle(op)</text>
+  <text x="54" y="394" font-size="11" fill="#333">sucesso: grava o ledger no mesmo</text>
+  <text x="54" y="410" font-size="11" fill="#333">commit do efeito de domínio</text>
+
+  <line x1="190" y1="140" x2="190" y2="166" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+  <text x="198" y="158" font-size="10" fill="#555">não</text>
+  <line x1="190" y1="230" x2="190" y2="256" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+  <text x="198" y="248" font-size="10" fill="#555">não</text>
+  <line x1="190" y1="320" x2="190" y2="346" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+  <text x="198" y="338" font-size="10" fill="#555">sim</text>
+
+  <!-- resultados -->
+  <g font-size="11">
+    <rect x="460" y="88" width="130" height="44" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+    <text x="525" y="115" text-anchor="middle" font-weight="700" fill="#dc2626">BLOCKED</text>
+    <text x="610" y="115" fill="#333">não executa; ack.dependsOn indica a dependência</text>
+    <line x1="340" y1="110" x2="456" y2="110" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+    <text x="380" y="104" font-size="10" fill="#555">sim</text>
+
+    <rect x="460" y="178" width="130" height="44" rx="8" fill="#f0f9ff" stroke="#0EA5E9" stroke-width="1.5"/>
+    <text x="525" y="205" text-anchor="middle" font-weight="700" fill="#0284c7">SKIPPED</text>
+    <text x="610" y="205" fill="#333">reenvio: não reexecuta (idempotência durável)</text>
+    <line x1="340" y1="200" x2="456" y2="200" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+    <text x="380" y="194" font-size="10" fill="#555">sim</text>
+
+    <rect x="460" y="268" width="130" height="44" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+    <text x="525" y="295" text-anchor="middle" font-weight="700" fill="#dc2626">REJECTED</text>
+    <text x="610" y="295" fill="#333">"Tipo não suportado: ..."; nada gravado</text>
+    <line x1="340" y1="290" x2="456" y2="290" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+    <text x="380" y="284" font-size="10" fill="#555">não</text>
+  </g>
+
+  <!-- saídas do handler -->
+  <g font-size="11">
+    <line x1="340" y1="390" x2="400" y2="390" stroke="#0284c7" stroke-width="2"/>
+    <line x1="400" y1="350" x2="400" y2="520" stroke="#0284c7" stroke-width="2"/>
+
+    <line x1="400" y1="352" x2="456" y2="352" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+    <rect x="460" y="334" width="130" height="36" rx="8" fill="#ecfdf5" stroke="#0EA5E9" stroke-width="1.5"/>
+    <text x="525" y="357" text-anchor="middle" font-weight="700" fill="#0284c7">PROCESSED</text>
+    <text x="610" y="357" fill="#333">retorno normal; serverVersion de SyncHandlerResult.version(v)</text>
+
+    <line x1="400" y1="394" x2="456" y2="394" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+    <rect x="460" y="376" width="130" height="36" rx="8" fill="#f0f9ff" stroke="#0EA5E9" stroke-width="1.5"/>
+    <text x="525" y="399" text-anchor="middle" font-weight="700" fill="#0284c7">SKIPPED</text>
+    <text x="610" y="399" fill="#333">SyncSkippedException: rollback; ledger gravado em nova transação</text>
+
+    <line x1="400" y1="436" x2="456" y2="436" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+    <rect x="460" y="418" width="130" height="36" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="525" y="441" text-anchor="middle" font-weight="700" fill="#b45309">CONFLICT</text>
+    <text x="610" y="441" fill="#333">SyncConflictException: rollback; ack.conflict = getDetail(); pode reenviar</text>
+
+    <line x1="400" y1="478" x2="456" y2="478" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+    <rect x="460" y="460" width="130" height="36" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+    <text x="525" y="483" text-anchor="middle" font-weight="700" fill="#dc2626">REJECTED</text>
+    <text x="610" y="483" fill="#333">SyncRejectedException: rollback; erro terminal, não retentar</text>
+
+    <line x1="400" y1="520" x2="456" y2="520" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+    <rect x="460" y="502" width="130" height="36" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5"/>
+    <text x="525" y="525" text-anchor="middle" font-weight="700" fill="#dc2626">FAILED</text>
+    <text x="610" y="525" fill="#333">outra RuntimeException: rollback só desta operação; reenviar</text>
+  </g>
+</svg>

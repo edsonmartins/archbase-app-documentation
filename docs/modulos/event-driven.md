@@ -5,7 +5,12 @@ sidebar_position: 3
 
 # archbase-event-driven
 
-O módulo **archbase-event-driven** implementa o padrão **CQRS (Command Query Responsibility Segregation)** com buses para Commands, Events e Queries.
+O **archbase-event-driven** é uma implementação **em memória e síncrona** de CQRS: barramento de comandos
+(`CommandBus`), de consultas (`QueryBus`) e de eventos (`SimpleEventBus`), descoberta de handlers por varredura de
+pacote, dois middlewares (log e métricas) e uma entidade de outbox. Não há broker, fila, retry nem processamento
+assíncrono: o handler roda na thread de quem despachou.
+
+Os contratos (interfaces e anotações) estão em `archbase-event-driven-spec`; este módulo traz a implementação.
 
 ## Instalação
 
@@ -13,90 +18,90 @@ O módulo **archbase-event-driven** implementa o padrão **CQRS (Command Query R
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-event-driven</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
+O `archbase-starter-messaging` traz **só** o `archbase-event-driven-spec` (contratos). Para ter os barramentos,
+declare o `archbase-event-driven`.
+
 ## Configuração
 
-```yaml
-archbase:
-  event-driven:
-    enabled: true
-    handler-scan: com.minhaempresa  # Pacote para escanear handlers
-    metrics:
-      enabled: true  # Métricas com Micrometer
-```
-
-## CQRS com Command Bus
-
-O **Command Bus** despacha comandos para seus handlers correspondentes.
-
-### Criar um Command
+O módulo **não tem auto-configuração** nem propriedades `archbase.*`, e nenhum starter o liga. A aplicação importa a
+configuração e diz onde estão os handlers:
 
 ```java
-package com.minhaempresa.application.command;
+import br.com.archbase.event.driven.bus.spring.MessageBusSpringConfiguration;
+import br.com.archbase.event.driven.spec.annotations.HandlerScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
-import br.com.archbase.event.driven.bus.command.Command;
-
-public class CriarPedidoCommand extends Command<UUID> {
-
-    private final UUID clienteId;
-    private final List<ItemPedidoDto> itens;
-
-    public CriarPedidoCommand(UUID clienteId, List<ItemPedidoDto> itens) {
-        this.clienteId = clienteId;
-        this.itens = itens;
-    }
-
-    public UUID getClienteId() {
-        return clienteId;
-    }
-
-    public List<ItemPedidoDto> getItens() {
-        return itens;
-    }
+@Configuration
+@Import(MessageBusSpringConfiguration.class)
+@HandlerScan(basePackages = "com.minhaempresa.pedidos.handlers")
+public class BarramentoConfig {
 }
 ```
 
-### Criar um Command Handler
+`MessageBusSpringConfiguration` registra dois beans:
+
+| Bean | Tipo | Montado com |
+|---|---|---|
+| `getCommandBus` | `CommandBus` (`SimpleCommandBus`) | fábrica de handlers + `getCommandMiddlewarePipeline()` |
+| `getQueryBus` | `QueryBus` (`SimpleQueryBus`) | fábrica de handlers + `getQueryMiddlewarePipeline()` |
+
+Não registra `EventBus` (ver [Eventos](#eventos)).
+
+`@HandlerScan` pode estar em qualquer bean do contexto; os `basePackages` de todos os beans anotados são somados.
+
+## Como o despacho funciona
+
+![Pipeline de despacho do CommandBus e do QueryBus](/img/cqrs-dispatch-pipeline.svg)
+
+1. `dispatch(mensagem)` passa pelos middlewares na ordem da lista do pipeline.
+2. No fim da cadeia, a fábrica procura o handler pelo **nome exato da classe** da mensagem
+   (`mensagem.getClass().getName()`). Subclasse não casa.
+3. O handler é **instanciado de novo a cada despacho** com
+   `AutowireCapableBeanFactory.createBean(classe)`: tem injeção de dependências, mas não é o singleton do contexto.
+   Por isso o handler não precisa (nem deve) ser `@Component`.
+4. O resultado volta pela mesma cadeia. Uma exceção do handler sobe sem ser embrulhada; se não houver handler, sai
+   `NoHandlerFoundException` (subclasse de `CommandBusException`, que é `RuntimeException`).
+
+## Comandos
 
 ```java
-package com.minhaempresa.application.handler;
+import br.com.archbase.event.driven.spec.command.contracts.Command;
 
-import br.com.archbase.event.driven.bus.command.CommandHandler;
-import br.com.archbase.event.driven.bus.command.CommandBus;
-import com.minhaempresa.application.command.CriarPedidoCommand;
-import com.minhaempresa.domain.Pedido;
-import com.minhaempresa.domain.repository.PedidoRepository;
-import org.springframework.stereotype.Component;
+public record CriarPedido(String clienteId, List<ItemPedido> itens) implements Command<String> {
+}
+```
 
-@Component
-public class CriarPedidoHandler implements CommandHandler<CriarPedidoCommand, UUID> {
+`Command<R>` é uma interface marcadora; `R` é o tipo do resultado. Um `record` serve bem.
 
-    private final PedidoRepository repository;
+```java
+import br.com.archbase.event.driven.spec.annotations.CommandMapping;
+import br.com.archbase.event.driven.spec.command.contracts.CommandHandler;
 
-    public CriarPedidoHandler(PedidoRepository repository) {
-        this.repository = repository;
+@CommandMapping(CriarPedido.class)
+public class CriarPedidoHandler implements CommandHandler<CriarPedido, String> {
+
+    private final PedidoService pedidoService;
+
+    public CriarPedidoHandler(PedidoService pedidoService) {
+        this.pedidoService = pedidoService;
     }
 
     @Override
-    public UUID handle(CriarPedidoCommand command) {
-        Pedido pedido = new Pedido(command.getClienteId());
-
-        command.getItens().forEach(item ->
-            pedido.adicionarItem(item.getProdutoId(), item.getQuantidade())
-        );
-
-        pedido.validar();
-
-        Pedido salvo = repository.save(pedido);
-        return salvo.getId();
+    public String handle(CriarPedido comando) {
+        return pedidoService.criar(comando.clienteId(), comando.itens());
     }
 }
 ```
 
-### Usar o Command Bus
+O registro é feito pela **classe**: implementar `CommandHandler` e anotar com `@CommandMapping(X.class)`
+(repetível, para um handler atender vários comandos). Há uma segunda forma: um handler de comando com método
+público cujo primeiro parâmetro é um tipo anotado com `@DomainCommand` (`archbase-domain-driven-design-spec`) é
+registrado para esse tipo, mesmo sem `@CommandMapping`.
 
 ```java
 @RestController
@@ -105,230 +110,205 @@ public class PedidoController {
 
     private final CommandBus commandBus;
 
+    public PedidoController(CommandBus commandBus) {
+        this.commandBus = commandBus;
+    }
+
     @PostMapping
-    public ResponseEntity<PedidoResponse> criar(@RequestBody CriarPedidoRequest request) {
-        CriarPedidoCommand command = new CriarPedidoCommand(
-            request.getClienteId(),
-            request.getItens()
-        );
-
-        UUID pedidoId = commandBus.dispatch(command);
-
-        return ResponseEntity.ok(new PedidoResponse(pedidoId));
+    public ResponseEntity<String> criar(@RequestBody CriarPedido comando) {
+        return ResponseEntity.ok(commandBus.dispatch(comando));
     }
 }
 ```
 
-## Event Bus
-
-O **Event Bus** publica eventos que podem ser consumidos por múltiplos handlers.
-
-### Criar um Event
+## Consultas
 
 ```java
-package com.minhaempresa.domain.event;
+import br.com.archbase.event.driven.spec.annotations.QueryMapping;
+import br.com.archbase.event.driven.spec.query.contracts.Query;
+import br.com.archbase.event.driven.spec.query.contracts.QueryHandler;
 
-import br.com.archbase.event.driven.bus.event.Event;
-import java.time.LocalDateTime;
-import java.util.UUID;
-
-public class PedidoCriadoEvent extends Event {
-
-    private final UUID pedidoId;
-    private final UUID clienteId;
-    private final BigDecimal total;
-
-    public PedidoCriadoEvent(UUID pedidoId, UUID clienteId, BigDecimal total) {
-        super(LocalDateTime.now());
-        this.pedidoId = pedidoId;
-        this.clienteId = clientIdId;
-        this.total = total;
-    }
-
-    // Getters...
+public record BuscarPedido(String id) implements Query<PedidoDto> {
 }
-```
 
-### Publicar um Event
+@QueryMapping(BuscarPedido.class)
+public class BuscarPedidoHandler implements QueryHandler<BuscarPedido, PedidoDto> {
 
-```java
-public class Pedido extends AggregateRoot<Pedido, UUID> {
+    private final PedidoConsultaRepository repositorio;
 
-    public void confirmar() {
-        // Mudança de estado
-        this.status = StatusPedido.CONFIRMADO;
-
-        // Publicar evento
-        registerEvent(new PedidoConfirmadoEvent(
-            this.getId(),
-            this.getClienteId(),
-            this.getTotal()
-        ));
+    public BuscarPedidoHandler(PedidoConsultaRepository repositorio) {
+        this.repositorio = repositorio;
     }
-}
-```
-
-### Criar um Event Handler
-
-```java
-package com.minhaempresa.application.handler;
-
-import br.com.archbase.event.driven.bus.event.EventHandler;
-import br.com.archbase.event.driven.bus.event.Event;
-import com.minhaempresa.domain.event.PedidoConfirmadoEvent;
-import org.springframework.stereotype.Component;
-
-@Component
-public class PedidoEventHandler {
-
-    @EventHandler
-    public void on(PedidoConfirmadoEvent event) {
-        // Enviar email de confirmação
-        emailService.enviarConfirmacao(event.getClienteId(), event.getPedidoId());
-
-        // Atualizar estoque
-        estoqueService.baixarItens(event.getPedidoId());
-    }
-
-    @EventHandler
-    public void on(PedidoCanceladoEvent event) {
-        // Liberar estoque
-        estoqueService.liberarItens(event.getPedidoId());
-    }
-}
-```
-
-## Query Bus
-
-O **Query Bus** executa consultas separadas da escrita.
-
-### Criar uma Query
-
-```java
-package com.minhaempresa.application.query;
-
-import br.com.archbase.event.driven.bus.query.Query;
-import java.time.LocalDateTime;
-
-public class ListarPedidosQuery extends Query<Page<PedidoDto>> {
-
-    private final UUID clienteId;
-    private final LocalDateTime dataInicio;
-    private final LocalDateTime dataFim;
-    private final Pageable pageable;
-
-    // Constructor e getters...
-}
-```
-
-### Criar um Query Handler
-
-```java
-package com.minhaempresa.application.handler;
-
-import br.com.archbase.event.driven.bus.query.QueryHandler;
-import com.minhaempresa.application.query.ListarPedidosQuery;
-import com.minhaempresa.infrastructure.persistence.ProdutoRepositoryImpl;
-import org.springframework.stereotype.Component;
-
-@Component
-public class ListarPedidosHandler implements QueryHandler<ListarPedidosQuery, Page<PedidoDto>> {
-
-    private final PedidoRepositoryImpl repository;
 
     @Override
-    public Page<PedidoDto> handle(ListarPedidosQuery query) {
-        return repository.findByClienteAndPeriodo(
-            query.getClienteId(),
-            query.getDataInicio(),
-            query.getDataFim(),
-            query.getPageable()
-        ).map(this::toDto);
+    public PedidoDto handle(BuscarPedido consulta) {
+        return repositorio.buscar(consulta.id());
     }
+}
+
+// uso
+PedidoDto dto = queryBus.dispatch(new BuscarPedido("42"));
+```
+
+## Anotações que não são lidas
+
+`@CommandHandler`, `@QueryHandler`, `@EventHandler` e `@EventSubscribe` (anotações de **método** em
+`br.com.archbase.event.driven.spec.annotations`) existem, mas **nenhum código do framework as lê**. Anotar um método
+com elas não registra handler algum. O que registra é a classe implementar `CommandHandler`/`QueryHandler` com
+`@CommandMapping`/`@QueryMapping`.
+
+As interfaces `EventHandler` e `EventHandlerFactory` do `-spec` também não têm implementação nem uso.
+
+## Middlewares
+
+Um middleware implementa `br.com.archbase.event.driven.spec.middleware.contracts.Middleware`:
+
+```java
+public interface Middleware {
+    <R> R handle(Message<R> message, NextMiddlewareFunction<Message<R>, R> next);
 }
 ```
 
-### Usar o Query Bus
+Sem configuração, os dois pipelines são `[MetricsMiddleware, LoggingMiddleware]` (`DefaultMiddlewareConfig`).
+
+| Classe | Faz |
+|---|---|
+| `LoggingMiddleware` | Em INFO, o tipo (`command`/`query`) e a classe da mensagem recebida e tratada. O conteúdo (`toString()` da mensagem e do resultado) **só em DEBUG**. Na falha, ERROR sem o conteúdo, e relança |
+| `MetricsMiddleware` | Com Micrometer no classpath, registra `archbase.<tipo>.success`, `archbase.<tipo>.dispatched`, `archbase.<tipo>.error` (tag `exception`) e o timer `archbase.<tipo>.duration` (tag `status`), todos com as tags `type` e `message` (nome simples da classe). O construtor padrão usa `Metrics.globalRegistry`, onde o Spring Boot registra o seu registry; `new MetricsMiddleware(registry)` usa o informado. Sem Micrometer, só repassa |
+
+`<tipo>` é `command` ou `query`. Falha ao registrar métrica não derruba o despacho.
+
+### Pipeline próprio
+
+Um bean `@Configuration` que implemente `MiddlewareConfig` substitui o padrão (o primeiro encontrado é usado). O
+`CommandBus` recebe `getCommandMiddlewarePipeline()` e o `QueryBus`, `getQueryMiddlewarePipeline()`:
 
 ```java
-@RestController
-@RequestMapping("/api/pedidos")
-public class PedidoController {
+import br.com.archbase.event.driven.bus.middleware.logging.LoggingMiddleware;
+import br.com.archbase.event.driven.bus.middleware.metrics.MetricsMiddleware;
+import br.com.archbase.event.driven.bus.spring.MessageBusSpringConfiguration;
+import br.com.archbase.event.driven.spec.annotations.HandlerScan;
+import br.com.archbase.event.driven.spec.middleware.contracts.Middleware;
+import br.com.archbase.event.driven.spec.spring.contracts.MiddlewareConfig;
+import io.micrometer.core.instrument.MeterRegistry;
 
-    private final QueryBus queryBus;
-
-    @GetMapping
-    public ResponseEntity<Page<PedidoDto>> listar(
-            @RequestParam UUID clienteId,
-            @RequestParam(required = false) LocalDateTime dataInicio,
-            @RequestParam(required = false) LocalDateTime dataFim,
-            Pageable pageable) {
-
-        ListarPedidosQuery query = new ListarPedidosQuery(
-            clienteId, dataInicio, dataFim, pageable
-        );
-
-        Page<PedidoDto> pedidos = queryBus.dispatch(query);
-
-        return ResponseEntity.ok(pedidos);
-    }
-}
-```
-
-## Escaneamento de Handlers
-
-Adicione `@HandlerScan` na sua configuração:
-
-```java
 @Configuration
-@HandlerScan(basePackages = "com.minhaempresa")
-public class ApplicationConfig {
+@Import(MessageBusSpringConfiguration.class)
+@HandlerScan(basePackages = "com.minhaempresa.pedidos.handlers")
+public class BarramentoConfig implements MiddlewareConfig {
+
+    private final MeterRegistry registry;
+
+    public BarramentoConfig(MeterRegistry registry) {
+        this.registry = registry;
+    }
+
+    @Override
+    public List<Middleware> getCommandMiddlewarePipeline() {
+        return List.of(new MetricsMiddleware(registry), new AuditoriaMiddleware(), new LoggingMiddleware());
+    }
+
+    @Override
+    public List<Middleware> getQueryMiddlewarePipeline() {
+        return List.of(new MetricsMiddleware(registry), new LoggingMiddleware());
+    }
 }
 ```
 
-## Middleware
+`AuditoriaMiddleware` aqui é um middleware da aplicação. `getEventMiddlewarePipeline()` existe no contrato, mas
+nenhum barramento o usa.
 
-O framework suporta middleware para cross-cutting concerns:
+Da mesma forma, um bean `@Configuration` que implemente `HandlerFactoryConfig` substitui a fábrica de handlers
+(padrão: `SpringAutoScanHandlerFactory`).
+
+### Sem Spring
+
+`new AutoScanHandlerFactory(beanFactory)` + `scanAndRegisterHandlers("pacote")`, e então
+`new SimpleCommandBus(fabrica, middlewares)` / `new SimpleQueryBus(fabrica, middlewares)`. O `beanFactory` aqui é a
+interface `br.com.archbase.event.driven.bus.autoscan.BeanFactory`, que só cria instâncias.
+
+## Eventos
+
+`SimpleEventBus` implementa `EventBus` (`publish`, `subscribe`, `unsubscribe`). Em `publish`, chama `onEvent` de
+cada `Subscriber` **na mesma thread**, sem ordem definida e sem middleware. Não é bean: crie e compartilhe a
+instância.
 
 ```java
+import br.com.archbase.event.driven.bus.event.SimpleEventBus;
+import br.com.archbase.event.driven.spec.event.contracts.Event;
+import br.com.archbase.event.driven.spec.event.contracts.EventBus;
+import br.com.archbase.event.driven.spec.event.contracts.Subscriber;
+
+public record PedidoCriado(String pedidoId) implements Event<Void> {
+}
+
+@Configuration
+public class EventosConfig {
+
+    @Bean
+    public EventBus eventBus() {
+        return new SimpleEventBus();
+    }
+}
+
 @Component
-@Order(1)
-public class LoggingMiddleware implements CommandMiddleware {
+public class NotificacaoDePedido implements Subscriber {
+
+    public NotificacaoDePedido(EventBus eventBus) {
+        eventBus.subscribe(this);
+    }
 
     @Override
-    public <C, R> R handle(CommandBus<C, R> bus, C command) {
-        log.info("Executando comando: {}", command.getClass().getSimpleName());
-        try {
-            R result = bus.dispatch(command);
-            log.info("Comando executado com sucesso");
-            return result;
-        } catch (Exception e) {
-            log.error("Erro ao executar comando", e);
-            throw e;
+    public <R> void onEvent(Event<R> evento) {
+        if (evento instanceof PedidoCriado criado) {
+            // ...
         }
     }
 }
+
+// publicação
+eventBus.publish(new PedidoCriado("42"));
 ```
 
-## Métricas
+Uma exceção num `Subscriber` interrompe o laço e chega a quem publicou. `publish`, `subscribe` e `unsubscribe`
+devolvem sempre `null`.
 
-O módulo coleta métricas automaticamente quando Micrometer está disponível:
+### Eventos de domínio (`@DomainEventListener`)
 
-```yaml
-archbase:
-  event-driven:
-    metrics:
-      enabled: true
-```
+Outro mecanismo, do `archbase-domain-driven-design`: o bean `eventPublisher` (`SimpleEventPublisher`, que implementa
+`br.com.archbase.ddd.domain.contracts.EventPublisher`) chama os métodos de beans anotados com `@DomainEventListener`
+cujo primeiro parâmetro aceita o evento (o evento implementa `br.com.archbase.ddd.domain.contracts.Event`).
 
-Métricas disponíveis:
-- `archbase.command.execution.time` - Tempo de execução de comandos
-- `archbase.command.execution.count` - Contagem de comandos executados
-- `archbase.query.execution.time` - Tempo de execução de queries
-- `archbase.event.published.count` - Contagem de eventos publicados
+- **Nenhum starter varre o pacote** `br.com.archbase.ddd.infraestructure.events`. Inclua-o em
+  `archbase.app.component.scan` (separado por vírgula) ou num `@ComponentScan` da aplicação.
+- `@DomainEventListener(asynchronous = true)` roda o método **fora da thread** de quem publicou: no `TaskExecutor`
+  da aplicação, se houver um só (o do Spring Boot, com o `TaskDecorator` do Archbase, leva tenant e usuário), ou num
+  `SimpleAsyncTaskExecutor` com o `TaskDecorator` do contexto.
+- Exceção num listener (síncrono ou assíncrono) é registrada em log e **não chega** a quem publicou.
+- Os atributos `namespace` e `name` de `@DomainEventListener` não são considerados na escolha: vale o tipo do
+  parâmetro.
+
+## Outbox
+
+- `OutboxEvent`: entidade JPA (`id` UUID, `aggregateType`, `aggregateId`, `type`, `timestamp`, `payload` até 1 MB),
+  com `OutboxEvent.from(Outboxable)`.
+- `OutboxEventRepository`: `CrudRepository<OutboxEvent, UUID>`.
+- `OutboxEventListener`: implementa `OutboxListener` com corpo vazio.
+
+Nada no módulo grava, lê ou retransmite eventos de outbox. Para usar a entidade e o repositório, inclua
+`br.com.archbase.event.driven.outbox` na varredura de entidades e de repositórios JPA e escreva o próprio relay.
+
+## Limitações
+
+- Sem barramento assíncrono, retry ou transação em torno do despacho. Se o comando precisa de transação, chame do
+  handler um serviço `@Transactional`.
+- O roteamento é pelo nome exato da classe; não há despacho por hierarquia.
+- Até a 3.5.0, o `CommandBus` recebia o pipeline de consultas, o `MetricsMiddleware` não registrava métrica alguma, o
+  `LoggingMiddleware` logava em INFO o `toString()` de toda mensagem e resultado, e `asynchronous = true` em
+  `@DomainEventListener` rodava na thread de quem publicou.
 
 ## Próximos Passos
 
-- [Guias: Implementando CQRS](/docs/guias/implementing-cqrs) - Guia completo
+- [Guias: Implementando CQRS](/docs/guias/implementing-cqrs) - Guia passo a passo
 - [API: Command Bus](/docs/api/command-bus) - Referência da API
 - [API: Event Bus](/docs/api/event-bus) - Referência da API

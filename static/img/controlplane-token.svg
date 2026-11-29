@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 960 750" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title>Token de sessão e modo restrito (archbase-controlplane)</title>
+  <defs>
+    <marker id="seta" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="750" rx="16" fill="#ffffff"/>
+  <text x="480" y="40" font-size="18" font-weight="700" fill="#1a1a1a" text-anchor="middle">Token de sessão e modo restrito (archbase-controlplane)</text>
+  <text x="480" y="62" font-size="12" fill="#555" text-anchor="middle">ControlPlaneBearerAuthenticator (@Order 100) assume todo Bearer cujo cabeçalho declara alg EdDSA. A validação usa só as chaves em memória;</text>
+  <text x="480" y="78" font-size="12" fill="#555" text-anchor="middle">licença e estado do tenant vêm do banco local, nunca de uma chamada por requisição.</text>
+  <text x="74" y="118" font-size="11" font-weight="700" fill="#555">Etapa</text>
+  <text x="310" y="118" font-size="11" font-weight="700" fill="#555">O que confere</text>
+  <text x="676" y="118" font-size="11" font-weight="700" fill="#555">Recusa / desfecho</text>
+  <circle cx="44" cy="152" r="12" fill="#0EA5E9"/>
+  <text x="44" y="156" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+  <rect x="74" y="132" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="152" font-size="12" font-weight="600" fill="#1a1a1a">JWKS (Ed25519)</text>
+  <text x="310" y="150" font-size="12" fill="#333">Chave pelo kid; kid desconhecido dispara uma busca</text>
+  <text x="310" y="166" font-size="12" fill="#333">(refresh-min-interval). jwks.local-path é a cópia offline.</text>
+  <rect x="676" y="132" width="260" height="40" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="149" font-size="11" font-weight="600" fill="#dc2626">401 UNKNOWN_KEY ·</text>
+  <text x="686" y="163" font-size="11" font-weight="600" fill="#dc2626">INVALID_SIGNATURE</text>
+  <line x1="44" y1="164" x2="44" y2="192" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="206" r="12" fill="#0EA5E9"/>
+  <text x="44" y="210" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+  <rect x="74" y="186" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="206" font-size="12" font-weight="600" fill="#1a1a1a">Claims</text>
+  <text x="310" y="204" font-size="12" fill="#333">iss = issuer (ou url); aud contém public-url; exp obrigatório</text>
+  <text x="310" y="220" font-size="12" fill="#333">(clock-skew); seat exigido com seat-required=true.</text>
+  <rect x="676" y="186" width="260" height="40" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="203" font-size="11" font-weight="600" fill="#dc2626">401 WRONG_ISSUER ·</text>
+  <text x="686" y="217" font-size="11" font-weight="600" fill="#dc2626">WRONG_AUDIENCE · TOKEN_EXPIRED</text>
+  <rect x="676" y="232" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="249" font-size="11" font-weight="600" fill="#dc2626">403 NO_SEAT</text>
+  <line x1="44" y1="218" x2="44" y2="278" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="292" r="12" fill="#0EA5E9"/>
+  <text x="44" y="296" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+  <rect x="74" y="272" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="292" font-size="12" font-weight="600" fill="#1a1a1a">Tenant</text>
+  <text x="310" y="290" font-size="12" fill="#333">tnt obrigatório no token de sessão; X-TENANT-ID</text>
+  <text x="310" y="306" font-size="12" fill="#333">diferente é recusado no filtro.</text>
+  <rect x="676" y="272" width="260" height="40" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="289" font-size="11" font-weight="600" fill="#dc2626">403 TENANT_REQUIRED ·</text>
+  <text x="686" y="303" font-size="11" font-weight="600" fill="#dc2626">TENANT_MISMATCH</text>
+  <line x1="44" y1="304" x2="44" y2="332" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="346" r="12" fill="#0EA5E9"/>
+  <text x="44" y="350" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+  <rect x="74" y="326" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="346" font-size="12" font-weight="600" fill="#1a1a1a">Usuário local</text>
+  <text x="310" y="344" font-size="12" fill="#333">CONTROLPLANE_USUARIO → id local igual ao sub → e-mail</text>
+  <text x="310" y="360" font-size="12" fill="#333">do token (grava o vínculo). Sem usuário local, entra só com</text>
+  <text x="310" y="376" font-size="12" fill="#333">a sessão: @HasPermission nega.</text>
+  <rect x="676" y="326" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="343" font-size="11" font-weight="600" fill="#dc2626">403 USER_DISABLED</text>
+  <rect x="676" y="358" width="260" height="40" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="686" y="375" font-size="11" font-weight="600" fill="#92400e">ROLE_CP_&lt;adm&gt;;</text>
+  <text x="686" y="389" font-size="11" font-weight="600" fill="#92400e">ControlPlane.currentSession()</text>
+  <line x1="32" y1="418" x2="928" y2="418" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <rect x="299" y="407" width="362" height="22" rx="11" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="480" y="422" font-size="11" font-weight="700" fill="#555" text-anchor="middle">Depois de autenticar: licença e estado do tenant</text>
+  <circle cx="44" cy="464" r="12" fill="#0EA5E9"/>
+  <text x="44" y="468" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+  <rect x="74" y="444" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="464" font-size="12" font-weight="600" fill="#1a1a1a">Licença</text>
+  <text x="310" y="462" font-size="12" fill="#333">VALID até o exp; GRACE até exp + grace-period (7d);</text>
+  <text x="310" y="478" font-size="12" fill="#333">depois, ou sem licença, EXPIRED.</text>
+  <rect x="676" y="444" width="260" height="26" rx="6" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="686" y="461" font-size="11" font-weight="600" fill="#92400e">VALID / GRACE: tudo funciona</text>
+  <rect x="676" y="476" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="493" font-size="11" font-weight="600" fill="#dc2626">EXPIRED: modo restrito</text>
+  <line x1="44" y1="476" x2="44" y2="522" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="536" r="12" fill="#0EA5E9"/>
+  <text x="44" y="540" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+  <rect x="74" y="516" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="536" font-size="12" font-weight="600" fill="#1a1a1a">Modo restrito</text>
+  <text x="310" y="534" font-size="12" fill="#333">GET, HEAD, OPTIONS, @ExportOperation e</text>
+  <text x="310" y="550" font-size="12" fill="#333">restricted-mode.allowed-paths (padrão /api/v1/auth/**)</text>
+  <text x="310" y="566" font-size="12" fill="#333">passam; o resto é escrita.</text>
+  <rect x="676" y="516" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="533" font-size="11" font-weight="600" fill="#dc2626">enforce: 403 LICENSE_EXPIRED</text>
+  <rect x="676" y="548" width="260" height="40" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="686" y="565" font-size="11" fill="#555">report: só registra</text>
+  <text x="686" y="579" font-size="11" fill="#555">controlplane.restricted.would_deny</text>
+  <line x1="44" y1="548" x2="44" y2="608" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="622" r="12" fill="#0EA5E9"/>
+  <text x="44" y="626" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+  <rect x="74" y="602" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="622" font-size="12" font-weight="600" fill="#1a1a1a">Tenant SUSPENDED</text>
+  <text x="310" y="620" font-size="12" fill="#333">Token emitido depois da suspensão é recusado; a sessão</text>
+  <text x="310" y="636" font-size="12" fill="#333">anterior lê e exporta, mas não escreve.</text>
+  <rect x="676" y="602" width="260" height="26" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="619" font-size="11" font-weight="600" fill="#dc2626">403 TENANT_SUSPENDED</text>
+  <line x1="44" y1="634" x2="44" y2="662" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <circle cx="44" cy="676" r="12" fill="#0EA5E9"/>
+  <text x="44" y="680" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">8</text>
+  <rect x="74" y="656" width="220" height="32" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="84" y="676" font-size="12" font-weight="600" fill="#1a1a1a">Anotações do módulo</text>
+  <text x="310" y="674" font-size="12" fill="#333">@RequiresAdmin (TENANT ou CLIENT),</text>
+  <text x="310" y="690" font-size="12" fill="#333">@RequiresEntitlement, @RequiresSeat.</text>
+  <rect x="676" y="656" width="260" height="40" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2"/>
+  <text x="686" y="673" font-size="11" font-weight="600" fill="#dc2626">403 NOT_ADMIN · NOT_ENTITLED ·</text>
+  <text x="686" y="687" font-size="11" font-weight="600" fill="#dc2626">NO_SEAT</text>
+  <rect x="32" y="706" width="14" height="14" rx="3" fill="#e0f2fe" stroke="#0EA5E9"/>
+  <text x="52" y="717" font-size="11" fill="#555">etapa</text>
+  <rect x="108.0" y="706" width="14" height="14" rx="3" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="128" y="717" font-size="11" fill="#555">recusa</text>
+  <rect x="190.4" y="706" width="14" height="14" rx="3" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="210" y="717" font-size="11" fill="#555">aceito</text>
+  <rect x="272.8" y="706" width="14" height="14" rx="3" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="293" y="717" font-size="11" fill="#555">observação</text>
+</svg>

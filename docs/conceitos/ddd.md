@@ -5,156 +5,143 @@ sidebar_position: 1
 
 # Domain-Driven Design (DDD)
 
-**Domain-Driven Design (DDD)** ou desenvolvimento dirigido ao domínio é um conjunto de padrões e princípios usados para ajudar no desenvolvimento de aplicações que vão influenciar na melhor compreensão e uso do projeto.
+**Domain-Driven Design (DDD)**, ou desenvolvimento dirigido ao domínio, é um conjunto de princípios e padrões para
+construir software a partir do entendimento do negócio que ele atende.
 
-## O Que é DDD?
+## O que é DDD?
 
-DDD é uma metodologia que visa garantir que as aplicações serão construídas para atender as **necessidades do domínio**. A ideia básica está centrada no conhecimento do problema para o qual o software foi proposto.
+DDD procura garantir que a aplicação seja construída para atender às **necessidades do domínio**. A ideia central é
+conhecer bem o problema para o qual o software foi proposto.
 
 :::info Fundação de DDD
-A fundação de DDD está no conceito de **linguagem onipresente** (_ubiquitous language_).
-
-Não está em determinar o que é uma entidade, objeto de valor, agregado, serviço ou repositório.
+A fundação de DDD está na **linguagem onipresente** (_ubiquitous language_), não em decidir o que é entidade,
+objeto de valor, agregado, serviço ou repositório.
 :::
 
-## Linguagem Onipresente
+## Linguagem onipresente
 
-A linguagem onipresente é uma linguagem comum entre o **Cliente** e o **Desenvolvedor**. Seu código deve expressar as terminologias do cliente, para que desenvolvedores e cliente falem a mesma língua.
+É a linguagem comum entre especialistas do negócio e desenvolvedores. O código deve usar os termos do negócio.
 
 ```java
-// ✅ CORRETO - Linguagem do domínio
-public class Cliente {
-    public void realizarPedido(Pedido pedido) { }
-    public void cancelarPedido(String pedidoId) { }
+// Linguagem do domínio
+public class Pedido {
+    public void confirmar() { }
+    public void cancelar(String motivo) { }
 }
 
-// ❌ INCORRETO - Linguagem técnica
-public class Cliente {
-    public void insertRecord(Pedido record) { }
-    public void deleteById(String id) { }
+// Linguagem técnica: esconde a intenção
+public class Pedido {
+    public void updateStatus(int status) { }
+    public void setFlagCancel(boolean flag) { }
 }
 ```
 
-## Principais Conceitos
+## Principais conceitos
 
-### Ubiquitous Language
+### Bounded Context (contexto delimitado)
 
-É uma linguagem que deve ser comum entre o "Cliente" e o "Desenvolvedor". Seu código deve expressar as terminologias do cliente.
-
-### Bounded Context (Contexto Limitado)
-
-Criar delimitações específicas entre cada parte do sistema. Uma classe `Produto` não tem o mesmo sentido num contexto de "Suporte" do que num contexto de "Venda".
-
-**Exemplo:**
+Fronteira explícita dentro da qual um modelo vale. `Produto` não significa o mesmo para "Catálogo" e para "Suporte".
 
 ![Bounded Contexts](/img/bounded-contexts.svg)
 
+Ver [Bounded Contexts](/docs/conceitos/bounded-contexts).
+
 ### Core Domain
 
-Foca no principal problema a ser resolvido. Detalhes menores podem ser delegados ou integrados com soluções de terceiros.
+A parte do negócio que diferencia a empresa. É onde vale investir em modelagem; o resto pode ser resolvido de forma
+mais simples ou com soluções de terceiros.
 
-**O importante é FOCAR SEMPRE NO NEGÓCIO.**
+## DDD não é só código
 
-## DDD Não É Só Código
+Os desenvolvedores precisam estar em contato constante com o negócio e evoluir o entendimento do domínio junto com o
+modelo.
 
-Os desenvolvedores devem estar em constante contato com o negócio e evoluírem constantemente no entendimento sobre o domínio.
+## Arquitetura hexagonal
 
-## Arquitetura Hexagonal
+O Archbase favorece a **arquitetura hexagonal** (portas e adaptadores), parente próxima da Onion Architecture:
 
-A arquitetura DDD pode ser visualizada como uma **Arquitetura Hexagonal** (Ports &amp; Adapters), também conhecida como Onion Architecture:
+![Arquitetura hexagonal no Archbase](/img/hexagonal-architecture.svg)
 
-![Arquitetura Hexagonal](/img/hexagonal-architecture.svg)
+### Regra de dependência
 
-### Regra das Camadas
+As dependências apontam para dentro: adaptadores dependem de portas e do domínio; o domínio não depende de nada.
+O banco de dados fica atrás de uma porta de saída, implementada por um adaptador de persistência; o domínio não
+sabe se há ORM, SQL direto ou outro mecanismo.
 
-Cada "Bloco" pode ter conhecimento dos blocos da **mesma camada** e das camadas **inferiores**. Mas **nunca** das SUPERIORES.
+O framework oferece anotações para declarar as camadas (`archbase-architecture`: estilos em camadas, onion e
+hexagonal) e regras ArchUnit para verificá-las em teste (`archbase-architecture-rules`). Sem as regras, as anotações
+não impedem nada.
 
-:::warning Importante
-O banco de dados estará sempre na camada **Repository**, se você vai utilizar uma ORM ou efetuar as queries diretamente, não importa! As interações com o banco ocorrem por lá.
-:::
+## Por que essa separação importa?
 
-## Por Que Essa Separação é Importante?
+Por **separação de responsabilidades**:
 
-Por causa da **separação de preocupações**:
-
-- As regras de negócios estarão (se não toda, a maioria esmagadora) nos objetos centrais, em especial as **Entity** e **Value Object**
-- Esses objetos não devem ter **CONHECIMENTO NENHUM** de como vão ser persistidos, construídos ou mapeados no banco de dados
-- Tudo que eles devem saber é o **Domínio** que representam
+- As regras de negócio ficam, quase todas, nos objetos centrais: **entidades** e **objetos de valor**
+- Esses objetos não sabem como serão persistidos, construídos ou mapeados para o banco
+- Eles conhecem apenas o **domínio** que representam
 
 :::tip Lembre-se
-Quanto mais limpo e claro você manter seu modelo, mais fácil será entendê-lo mais tarde.
-
-A falta de separação de responsabilidades é a principal razão que bases de códigos se tornam gigantes e confusas.
+Quanto mais limpo o modelo, mais fácil entendê-lo depois. A falta de separação de responsabilidades é a principal
+razão de bases de código ficarem grandes e confusas.
 :::
 
-## Boas Práticas de Modelagem
+## DDD no Archbase
 
-### Comece Pelo Core Domain
+| Conceito | No Archbase | Módulo |
+|----------|-------------|--------|
+| Entidade de domínio | `DomainEntityBase<T>` (sem JPA, com `validate()`) | `archbase-domain-driven-design-spec` |
+| Raiz de agregado | `AggregateRoot<T, ID>` (contrato), `DomainAggregatorBase<T>` (base) | `archbase-domain-driven-design-spec` |
+| Entidade JPA | `PersistenceEntityBase`, `TenantPersistenceEntityBase` (id `String`) | `archbase-domain-driven-design-spec` |
+| Objeto de valor | `ValueObject` (marcador); prontos: `CPF`, `CNPJ`, `EmailAddress`, `Telefone`, `Endereco` | `-spec` e `archbase-value-objects` |
+| Referência entre agregados | `Association<T, ID>` (por id) | `archbase-domain-driven-design-spec` |
+| Especificação | `ArchbaseSpecification<T>` (`isSatisfiedBy`, em memória) | `archbase-domain-driven-design-spec` |
+| Repositório | `ArchbaseCommonJpaRepository<T, ID, N>` / `ArchbaseJpaRepository<T, ID, N>` | `archbase-domain-driven-design` |
+| Portas | `EntityPersistencePort`, `CreateOrUpdateOrRemoveEntityUseCase`, `FindDataWithFilterQuery` | `archbase-domain-driven-design-spec` |
+| Comando, consulta, evento | `CommandBus`, `QueryBus`, `SimpleEventBus` (em memória, síncronos) | `archbase-event-driven` |
+| Estereótipos | `@DomainAggregateRoot`, `@DomainEntity`, `@DomainValueObject`, `@DomainRepository`, `@DomainService`... | `archbase-domain-driven-design-spec` |
 
-Tente sempre começar o código pelo **Core Domain** e **testes unitários**. Deixe a camada de apresentação e de banco de dados por último.
+As anotações de estereótipo são **documentação**: o framework não muda comportamento por causa delas. Regras ArchUnit
+que as usam estão em `archbase-architecture-rules`.
 
-:::tip
-**DDD == Foco no domínio**
-:::
+## Boas práticas de modelagem
 
-### Seja Pragmático com Testes
+### Comece pelo core domain
 
-Ter um código com 100% Coverage em testes é algo lindo, mas custoso e muitas vezes não necessário.
+Comece pelo **core domain** e pelos **testes unitários**. Deixe a camada de apresentação e o banco por último.
 
-Na prática:
-- **Camada de negócios**: 100% Code Coverage (ideal)
-- **Camadas superiores**: Testes de Integração para garantir que as peças estão se "encaixando"
+### Seja pragmático com testes
 
-## Quando Usar DDD?
+- **Domínio**: cobertura alta com testes unitários, sem Spring nem banco
+- **Camadas externas**: testes de integração para garantir que as peças se encaixam
+
+## Quando usar DDD?
 
 :::tip Use DDD para
 - Aplicações com regras de negócio complexas
-- Domínios ricos com muitos conceitos e relações
-- Equipes que precisam de comunicação constante com especialistas do domínio
-- Sistemas de longo prazo com evolução contínua
+- Domínios ricos, com muitos conceitos e relações
+- Equipes com acesso a especialistas do domínio
+- Sistemas de longa vida, com evolução contínua
 :::
 
-:::cação Considere alternativas para
-- Aplicativos CRUD simples
-- Protótipos ou MVPs rápidos
+:::caution Considere alternativas para
+- Aplicações CRUD simples
+- Protótipos descartáveis
 - Sistemas com pouca lógica de negócio
 :::
 
-## Benefícios do DDD
+Para CRUD, as entidades JPA (`PersistenceEntityBase`) com `ArchbaseCommonJpaRepository` bastam; o modelo de domínio
+separado é opcional.
 
-### Melhor Expressão da Lógica de Negócios
+## Como implementar DDD
 
-Objetos de domínio com métodos significativos que expressam o comportamento real do negócio.
+1. **Vincule o modelo à implementação** desde o início: o código é reflexo do modelo.
+2. **Cultive a linguagem baseada no modelo**: desenvolvedores e especialistas entendem os termos uns dos outros.
+3. **Desenvolva um modelo rico em conhecimento**: comportamento, não só estrutura de dados.
+4. **Destile o modelo**: acrescente os conceitos importantes e remova os irrelevantes.
 
-### Estrutura de Pacotes Simples
-
-A organização reflete o domínio, não padrões técnicos.
-
-### Melhor Separação Entre Domínio e Persistência
-
-O modelo de domínio fica independente de detalhes de infraestrutura.
-
-## Como Implementar DDD
-
-### 1. Vincular o Modelo com a Implementação
-
-A implementação deve ser reflexo do modelo. Comece com essa conexão desde o início.
-
-### 2. Cultivar a Linguagem Baseada no Modelo
-
-Desenvolvedores e especialistas em domínio devem entender os termos uns dos outros. Organize a comunicação de forma estruturada e consistente.
-
-### 3. Desenvolver um Modelo Rico em Conhecimento
-
-O modelo não pode ser apenas uma estrutura de dados. Ele deve capturar o conhecimento do domínio para resolver os problemas.
-
-### 4. Destilar o Modelo
-
-Conceitos importantes devem ser adicionados ao modelo. Conceitos não relevantes devem ser removidos.
-
-## Próximos Passos
+## Próximos passos
 
 - [Bounded Contexts](/docs/conceitos/bounded-contexts) - Delimitação de contextos
 - [Value Objects](/docs/conceitos/value-objects) - Objetos de valor
 - [Agregados](/docs/conceitos/aggregates) - Agregados e consistência
-- [Repositories](/docs/conceitos/repositories) - Repositórios em DDD
+- [Repositories](/docs/conceitos/repositories) - Repositórios

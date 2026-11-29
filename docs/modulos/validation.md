@@ -5,392 +5,205 @@ sidebar_position: 7
 
 # archbase-validation
 
-O módulo **archbase-validation** fornece validação fluente para regras de negócio complexas, além de suporte completo a **Jakarta Bean Validation**.
+Duas coisas num módulo só:
 
-## Tipos de Validação
+| Parte | Pacote | Para quê |
+|---|---|---|
+| **Validador fluente** | `br.com.archbase.validation.fluentvalidator` | Regras programáticas de domínio (`AbstractArchbaseValidator`), usadas no `validate()` das entidades |
+| **Restrições Bean Validation** | `br.com.archbase.validation.constraints` | Anotações extras para DTOs e entidades (`@CPF`, `@CNPJ`, `@IE`, `@FieldMatch`...) |
 
-O Archbase suporta dois tipos de validação:
+É biblioteca: não há auto-configuração nem propriedades no módulo.
 
-| Tipo | Descrição | Quando Usar |
-|------|-----------|-------------|
-| **Jakarta Bean Validation** | Validação declarativa com anotações | DTOs, entrada de APIs, validações simples |
-| **Archbase Fluent Validation** | Validação programática fluente | Entidades de domínio, regras complexas |
-
-## 1. Jakarta Bean Validation
-
-### Anotações Básicas
-
-| Anotação | Descrição | Exemplo |
-|----------|-----------|---------|
-| `@NotNull` | Valor não pode ser nulo | `@NotNull private Long id;` |
-| `@NotBlank` | String não pode ser nula ou vazia | `@NotBlank private String nome;` |
-| `@NotEmpty` | Coleção não pode ser vazia | `@NotEmpty private List<Item> itens;` |
-| `@Size` | Tamanho mínimo/máximo | `@Size(min=3, max=100)` |
-| `@Min` | Valor mínimo numérico | `@Min(0) private Integer idade;` |
-| `@Max` | Valor máximo numérico | `@Max(100) private Integer pontos;` |
-| `@Positive` | Número positivo | `@Positive private BigDecimal valor;` |
-| `@Negative` | Número negativo | `@Negative private BigDecimal desconto;` |
-| `@Pattern` | Expressão regular | `@Pattern(regexp="\\d{11}")` |
-| `@Email` | E-mail válido | `@Email private String email;` |
-| `@Past` | Data no passado | `@Past private LocalDateTime dataNascimento;` |
-| `@Future` | Data no futuro | `@Future private LocalDateTime dataExpiracao;` |
-| `@AssertTrue` | Deve ser true | `@AssertTrue private boolean ativo;` |
-| `@AssertFalse` | Deve ser false | `@AssertFalse private boolean cancelado;` |
-
-### Exemplo em DTO
-
-```java
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class TicketDTO {
-
-    @NotNull(message = "Canal de origem é obrigatório")
-    private ChannelType origem;
-
-    @NotBlank(message = "Descrição é obrigatória")
-    @Size(min = 10, max = 500, message = "Descrição deve ter entre 10 e 500 caracteres")
-    private String descricao;
-
-    @NotNull(message = "Número do motorista é obrigatório")
-    private Long numeroMotorista;
-
-    @NotBlank(message = "CPF é obrigatório")
-    @Pattern(regexp = "\\d{11}", message = "CPF deve conter 11 dígitos")
-    private String cpf;
-
-    @Min(value = 0, message = "Pontuação mínima é 0")
-    @Max(value = 100, message = "Pontuação máxima é 100")
-    private Integer pontuacao;
-
-    @Email(message = "E-mail inválido")
-    private String email;
-
-    @NotEmpty(message = "Lista de itens não pode ser vazia")
-    private List<ItemDTO> itens;
-}
-```
-
-### Validação em Controller
-
-```java
-@RestController
-@RequestMapping("/api/v1/tickets")
-public class TicketController {
-
-    @PostMapping
-    public ResponseEntity<TicketDTO> criar(
-            @Valid @RequestBody TicketDTO dto,
-            BindingResult result) {
-
-        if (result.hasErrors()) {
-            throw new ValidationException(result);
-        }
-
-        TicketDTO salvo = service.criar(dto);
-        return ResponseEntity.ok(salvo);
-    }
-}
-```
-
-**Resposta de Validação:**
-```json
-{
-  "timestamp": "2024-12-28T10:30:00Z",
-  "status": 400,
-  "error": "Bad Request",
-  "message": "Erro de validação",
-  "errors": [
-    {
-      "field": "descricao",
-      "message": "Descrição é obrigatória"
-    },
-    {
-      "field": "cpf",
-      "message": "CPF deve conter 11 dígitos"
-    }
-  ]
-}
-```
-
-### Validações Customizadas
-
-```java
-@Target({ElementType.FIELD})
-@Retention(RetentionPolicy.RUNTIME)
-@Constraint(validatedBy = CpfValidator.class)
-public @interface ValidCpf {
-    String message() default "CPF inválido";
-    Class<?>[] groups() default {};
-    Class<? extends Payload>[] payload() default {};
-}
-
-public class CpfValidator implements ConstraintValidator<ValidCpf, String> {
-    @Override
-    public boolean isValid(String cpf, ConstraintValidatorContext context) {
-        return CpfValidatorUtils.isValido(cpf);
-    }
-}
-```
-
-## 2. Archbase Fluent Validation
-
-### Instalação
+## Instalação
 
 ```xml
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-validation</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
-## Validator Fluente
+Traz `jakarta.validation-api`, `hibernate-validator`, `archbase-shared-kernel`, `caelum-stella` (CPF/CNPJ), `jsoup`
+(para `@SafeHtml`) e `aspectjweaver`.
 
-### Validação de Domínio (DDD)
+## Validador fluente
 
-Para entidades de domínio, use o padrão de validação interna:
+### Contratos
+
+`DomainEntityBase` e `DomainAggregatorBase` (em `archbase-domain-driven-design-spec`) declaram
+`public abstract ValidationResult validate()`, com o tipo `br.com.archbase.ddd.domain.contracts.ValidationResult`:
+
+| Tipo | Membros |
+|---|---|
+| `ValidationResult` (interface) | `boolean isValid()`, `Collection<ValidationError> getErrors()` |
+| `ValidationError` | `getField()`, `getMessage()`, `getCode()`, `getAttemptedValue()` (só valores simples; objetos viram `null`) |
+| `ArchbaseValidationResult` (implementação, no `fluentvalidator.context`) | `ok()`, `fail(Collection<ValidationError>)`, `isInvalidThrow(Class)` |
+
+### Escrevendo um validador
 
 ```java
-@DomainAggregateRoot
-public class Pneu extends DomainAggregatorBase<Pneu> {
+import br.com.archbase.validation.fluentvalidator.AbstractArchbaseValidator;
 
-    private String codigoFogo;
-    private String marca;
-    private Integer vidaRestante;
+import java.math.BigDecimal;
+
+import static br.com.archbase.validation.fluentvalidator.predicate.CollectionPredicate.empty;
+import static br.com.archbase.validation.fluentvalidator.predicate.ComparablePredicate.greaterThan;
+import static br.com.archbase.validation.fluentvalidator.predicate.LogicalPredicate.not;
+import static br.com.archbase.validation.fluentvalidator.predicate.ObjectPredicate.nullValue;
+import static br.com.archbase.validation.fluentvalidator.predicate.StringPredicate.stringEmptyOrNull;
+import static br.com.archbase.validation.fluentvalidator.predicate.StringPredicate.stringSizeBetween;
+
+public class PedidoValidator extends AbstractArchbaseValidator<Pedido> {
 
     @Override
-    public ValidationResult validate() {
-        return new Pneu.Validator().validate(this);
-    }
-
-    static class Validator extends AbstractArchbaseValidator<Pneu> {
-        @Override
-        public void rules() {
-            ruleFor(Pneu::getCodigoFogo)
+    public void rules() {
+        ruleFor(Pedido::getClienteId)
                 .must(not(stringEmptyOrNull()))
-                .withMessage("Código de fogo é obrigatório")
-                .withFieldName("codigoFogo")
-                .critical();
+                    .withMessage("Cliente é obrigatório")
+                    .withFieldName("clienteId")
+                    .critical();
 
-            ruleFor(Pneu::getMarca)
-                .must(not(stringEmptyOrNull()))
-                .withMessage("Marca é obrigatória")
-                .withFieldName("marca")
-                .critical();
+        ruleFor(Pedido::getObservacao)
+                .must(stringSizeBetween(0, 500))
+                    .when(not(nullValue()))
+                    .withMessage("Observação tem no máximo 500 caracteres")
+                    .withFieldName("observacao");
 
-            ruleFor(Pneu::getVidaRestante)
-                .must(isGreaterThan(0))
-                .withMessage("Vida restante deve ser maior que zero")
-                .withFieldName("vidaRestante")
-                .critical();
-        }
+        ruleFor(Pedido::getTotal)
+                .must(greaterThan(BigDecimal.ZERO))
+                    .when(not(nullValue()))
+                    .withMessage("Total deve ser positivo")
+                    .withCode("TOTAL_INVALIDO")
+                    .withFieldName("total");
+
+        ruleForEach(Pedido::getItens)
+                .must(not(empty()))
+                    .when(not(nullValue()))
+                    .withMessage("Pedido deve ter ao menos um item")
+                    .withFieldName("itens")
+                .whenever(not(nullValue()))
+                    .withValidator(new ItemPedidoValidator());
     }
 }
 ```
 
-### Predicados Disponíveis
+`rules()` é **público** (declarado em `ArchbaseValidator`): `protected void rules()`, como aparece em exemplos antigos,
+não compila.
 
-| Predicado | Descrição |
-|-----------|-----------|
-| `not(stringEmptyOrNull())` | String não vazia ou nula |
-| `not(nullValue())` | Valor não nulo |
-| `isGreaterThan(valor)` | Maior que |
-| `isGreaterThanOrEqualTo(valor)` | Maior ou igual a |
-| `isLessThan(valor)` | Menor que |
-| `isBetween(min, max)` | Entre dois valores |
-
-### Criando um Validator
+Na entidade de domínio, `validate()` delega ao validador — é o padrão das entidades do próprio framework
+(`Group`, `Profile`, `Resource` em `archbase-security`):
 
 ```java
-import br.com.archbase.validation.fluent.*;
-import static br.com.archbase.validation.fluent.Predicate.*;
-
-public class ClienteValidator extends AbstractArchbaseValidator<Cliente> {
-
-    @Override
-    public ValidationResult validate(Cliente cliente) {
-        return Validator.of(cliente)
-            .require(Cliente::getNome, isNotBlank(), "Nome é obrigatório")
-            .require(Cliente::getNome, lengthBetween(3, 100), "Nome deve ter entre 3 e 100 caracteres")
-            .require(Cliente::getEmail, isNotBlank(), "E-mail é obrigatório")
-            .require(Cliente::getEmail, isValidEmail(), "E-mail inválido")
-            .require(Cliente::getIdade, isGreaterThan(17), "Cliente deve ser maior de idade")
-            .getValidationResult();
-    }
+@Override
+public ArchbaseValidationResult validate() {
+    return new PedidoValidator().validate(this);
 }
 ```
 
-### Usando o Validator
+### Métodos
+
+| Método | Efeito |
+|---|---|
+| `ruleFor(Function)` / `ruleFor(String campo, Function)` | Regras para uma propriedade |
+| `ruleForEach(Function)` | Regras para uma coleção (o `must` recebe a coleção; `withValidator` valida cada item) |
+| `.must(Predicate)` | A condição que precisa ser verdadeira |
+| `.when(Predicate)` | Só avalia o `must` anterior se a condição valer |
+| `.whenever(Predicate)` + `.withValidator(v)` | Aplica outro validador ao valor quando a condição valer |
+| `.withMessage(String \| Function)`, `.withFieldName(...)`, `.withCode(...)`, `.withAttempedValue(...)` | Dados do `ValidationError` gerado (o nome é `withAttempedValue`, sem o "t") |
+| `.critical()` | Marca a regra como crítica: com `failFastRule()`, a validação para na primeira crítica que falhar |
+| `.critical(Classe.class)` | Falhando, lança a exceção informada (subclasse de `fluentvalidator.exception.ArchbaseValidationException` com construtor `(ArchbaseValidationResult)`) |
+| `.handlerInvalidField(...)` | Monta os `ValidationError` por conta própria |
+| `failFastRule()` | No validador: para na primeira regra crítica que falhar. Sem ele, todas as regras são avaliadas |
+| `setPropertyOnContext` / `getPropertyOnContext` | Expõe o objeto validado a validadores aninhados (contexto por thread) |
+| `validate(T)`, `validate(Collection<T>)`, `validate(T, ValidationResultTransform)` | Executam a validação |
+
+### Predicados
+
+Todos em `br.com.archbase.validation.fluentvalidator.predicate`, como métodos estáticos:
+
+| Classe | Exemplos |
+|---|---|
+| `StringPredicate` | `stringEmptyOrNull`, `stringContains`, `stringEquals`, `stringEqualsIgnoreCase`, `stringMatches`, `stringSize`, `stringSizeBetween`, `stringSizeGreaterThan`, `stringInCollection`, `isNumeric`, `isNumber`, `isAlpha`, `isAlphaNumeric`, `isDate`, `isDateTime`, `isTime`, `isUUID` |
+| `ComparablePredicate` | `equalTo`, `greaterThan`, `greaterThanOrEqual`, `lessThan`, `lessThanOrEqual`, `between`, `betweenInclusive` |
+| `ObjectPredicate` | `nullValue`, `equalObject`, `instanceOf` |
+| `LogicalPredicate` | `not`, `isTrue`, `isFalse` |
+| `CollectionPredicate` | `empty`, `hasItem`, `hasItems`, `hasAny`, `hasSize`, `hasSizeBetween`, `hasSizeBetweenInclusive` |
+| `MapPredicate`, `DatePredicate`, `DateTimePredicate`, `LocalDatePredicate`, `LocalDateTimePredicate`, `LocalTimePredicate`, `TimePredicate` | comparações por tipo |
+
+Muitos têm sobrecarga com `Function<T, ...>` para comparar campos do mesmo objeto. Não existem `isNotBlank`,
+`isGreaterThan`, `isBetween`, `lengthBetween` nem `Validator.of(...).require(...)`.
+
+### Do resultado à resposta HTTP
+
+O resultado não vira resposta sozinho. Lance uma exceção sua com `@ResponseStatus` — veja
+[Tratamento de erros](/docs/guias/error-handling) (seção "Validação de domínio"). As duas
+`ArchbaseValidationException` do módulo (`br.com.archbase.validation.exception` e
+`br.com.archbase.validation.fluentvalidator.exception`, esta abstrata) **não** têm `@ResponseStatus` nem handler no
+`archbase-error-handling`: lançadas como estão, respondem 500.
+
+## Restrições Bean Validation
+
+Anotações em `br.com.archbase.validation.constraints`, usadas como qualquer restrição Jakarta:
+
+| Grupo | Anotações |
+|---|---|
+| Documentos brasileiros | `@CPF`, `@CNPJ`, `@IE`, `@NIT`, `@TituloEleitoral` |
+| Texto | `@Alpha`, `@AlphaSpace`, `@Alphanumeric`, `@AlphanumericSpace`, `@AsciiPrintable`, `@UpperCase`, `@LowerCase`, `@StartsWith`, `@EndsWith`, `@Length`, `@Numeric`, `@Password`, `@SafeHtml` |
+| Formato | `@Email`, `@URL`, `@UUID`, `@IPv4`, `@IPv6`, `@Domain`, `@IsDate`, `@Parseable`, `@EAN`, `@CreditCardNumber`, `@LuhnCheck`, `@Mod10Check`, `@Mod11Check`, `@ModCheck` |
+| Valores | `@GreaterThan`, `@GreaterOrEqualsThan`, `@LessThan`, `@LessOrEqualsThan`, `@Range`, `@OneOfStrings`, `@OneOfIntegers`, `@OneOfLongs`, `@OneOfDoubles`, `@OneOfChars`, `@InstanceOf`, `@NotInstanceOf`, `@Before`, `@After` |
+| Entre campos (na classe) | `@FieldMatch`, `@EqualsFields`, `@FromDateBeforeOrSameAsToDate`, `@FromDatetimeBeforeOrSameAsToDatetime`, `@NotNullIfAnotherFieldHasValue`, `@NullIfAnotherFieldHasValue` |
+| Outras | `@Required`, `@NotBlank`, `@NotEmpty`, `@JsAssert`, `@ConstraintComposition` |
 
 ```java
-@Service
-public class ClienteService {
+import br.com.archbase.validation.constraints.CNPJ;
+import br.com.archbase.validation.constraints.CPF;
 
-    private final ClienteRepository repository;
-    private final ClienteValidator validator;
-
-    public Cliente criar(Cliente cliente) {
-        ValidationResult result = validator.validate(cliente);
-
-        if (!result.isValid()) {
-            throw new ValidationException(result.getErrors());
-        }
-
-        return repository.save(cliente);
-    }
+public record NovoClienteDto(
+        @jakarta.validation.constraints.NotBlank String nome,
+        @CPF String cpf,
+        @CNPJ(formatted = true) String cnpj) {
 }
 ```
 
-## Predicados Disponíveis
+As mensagens padrão estão em `ValidationMessages.properties` / `ValidationMessages_ptBR.properties` do módulo
+(chaves `br.com.archbase.bean.validation.constraints.<Anotação>.message`). Com `archbase-starter-core`, a aplicação
+ganha um bean `validator` (Hibernate Validator com `ArchbaseMessageInterpolator`) se não declarar um
+`jakarta.validation.Validator` próprio.
 
-### String Predicates
+Falha de Bean Validation em `@Valid @RequestBody` responde 400 (`MethodArgumentNotValidException`), e
+`ConstraintViolationException` também responde 400 — ver [archbase-error-handling](/docs/modulos/error-handling).
 
-```java
-// Não vazio
-require(Cliente::getNome, isNotBlank(), "Nome obrigatório")
+## BusinessRuleValidator (shared-kernel)
 
-// Vazio
-require(Cliente::getSobrenome, isEmpty(), "Sobrenome não deve ser informado")
-
-// Tamanho
-require(Cliente::getNome, minLength(3), "Mínimo 3 caracteres")
-require(Cliente::getNome, maxLength(100), "Máximo 100 caracteres")
-require(Cliente::getNome, lengthBetween(3, 100), "Entre 3 e 100 caracteres")
-
-// Padrões
-require(Cliente::getEmail, matchesRegex(".+@.+\\..+"), "Email inválido")
-require(Cliente::getCpf, matchesRegex("\\d{11}"), "CPF deve ter 11 dígitos")
-
-// Contém
-require(Cliente::getNome, containsString("João"), "Deve conter João")
-
-// Começa/Termina com
-require(Cliente::getNome, startsWith("Admin"), "Deve começar com Admin")
-require(Cliente::getEmail, endsWith("@empresa.com.br"), "Deve ser email corporativo")
-```
-
-### Comparable Predicates
-
-```java
-// Igual a
-require(Produto::getPreco, equalTo(100.0), "Preço deve ser 100")
-
-// Maior/Menor
-require(Produto::getPreco, isGreaterThan(0), "Preço deve ser positivo")
-require(Cliente::getIdade, isGreaterThanOrEqualTo(18), "Maior de idade")
-require(Produto::getEstoque, isLessThan(100), "Estoque máximo é 100")
-
-// Entre
-require(Cliente::getIdade, isBetween(18, 65), "Idade entre 18 e 65")
-```
-
-### Logical Predicates
-
-```java
-// E
-require(valor, allOf(isNotNull(), isGreaterThan(0)), "Deve ser positivo")
-
-// Ou
-require(Cliente::getStatus, anyOf(equalTo("ATIVO"), equalTo("PENDENTE")), "Status inválido")
-
-// Não
-require(Cliente::getEmail, not(containsString("@temp.com")), "Email temporário não permitido")
-```
-
-### Null Predicates
-
-```java
-require(Cliente::getNome, isNotNull(), "Nome não pode ser nulo")
-require(Cliente::getSobrenome, isNull(), "Sobrenome deve ser nulo")
-require(Cliente::getEmail, isNotNullOrEmpty(), "Email é obrigatório")
-```
-
-## Validation Result
-
-```java
-ValidationResult result = validator.validate(cliente);
-
-// Verificar se é válido
-if (result.isValid()) {
-    // Prosseguir
-}
-
-// Obter erros
-List<ValidationError> errors = result.getErrors();
-
-// Obter erros por campo
-List<String> nomeErrors = result.getErrors("nome");
-
-// Combinar resultados
-ValidationResult result1 = validator1.validate(cliente);
-ValidationResult result2 = validator2.validate(cliente);
-ValidationResult combined = result1.combine(result2);
-```
-
-## BusinessRuleValidator
-
-Para regras de negócio complexas:
+`br.com.archbase.shared.ddd.validation.BusinessRuleValidator`, do `archbase-shared-kernel`, é um acumulador simples
+de regras com mensagens em texto:
 
 ```java
 import br.com.archbase.shared.ddd.validation.BusinessRuleValidator;
+import br.com.archbase.shared.ddd.validation.ValidationResult;
 
-public class PedidoBusinessRules {
+ValidationResult resultado = BusinessRuleValidator.create()
+        .rule(!pedido.getItens().isEmpty(), "Pedido deve ter ao menos um item")
+        .rule(() -> pedido.getTotal().compareTo(new BigDecimal("50")) >= 0, "Valor mínimo é R$ 50,00")
+        .validate();
 
-    public static ValidationResult validarCriacao(Pedido pedido) {
-        return BusinessRuleValidator.<Pedido>create()
-            .addRule("pedido.semItens",
-                () -> !pedido.getItens().isEmpty(),
-                "Pedido deve ter ao menos um item")
-            .addRule("pedido.valorMinimo",
-                () -> pedido.getTotal().isGreaterThanOrEqualTo(Money.reais(50)),
-                "Valor mínimo do pedido é R$ 50,00")
-            .addRule("pedido.clienteAtivo",
-                () -> clienteRepository.findById(pedido.getClienteId())
-                    .map(Cliente::isAtivo)
-                    .orElse(false),
-                "Cliente deve estar ativo")
-            .validate(pedido);
-    }
-}
+// ou: .validateOrThrow() lança BusinessRuleValidator.ValidationException
 ```
 
-## @ValidBusinessRules
+Atenção: este `ValidationResult` é **outra classe** (`br.com.archbase.shared.ddd.validation.ValidationResult`, erros
+como `List<String>`, com `combine(...)`), não o contrato `br.com.archbase.ddd.domain.contracts.ValidationResult` que
+`validate()` das entidades devolve. Não existe anotação `@ValidBusinessRules`.
 
-Anotação para validação automática:
+## archbase-validation-ddd-model
 
-```java
-@Entity
-@DomainEntity
-public class Pedido extends AggregateRoot<Pedido, UUID> {
+Módulo separado com regras ArchUnit (`ArchbaseRules`) para o modelo de domínio. **Não use**: na 3.5.0 os predicados
+não selecionam campo nenhum, e a regra falha sempre com "failed to check any classes" (ou passa sem examinar nada, se
+`failOnEmptyShould` estiver desligado). As regras equivalentes que funcionam são `ArchbaseAggregateRules` e
+`ArchbaseDddRules`, do [archbase-architecture-rules](/docs/modulos/architecture-rules).
 
-    @ValidBusinessRules
-    private final List<BusinessRule<Pedido>> rules = List.of(
-        new PedidoSemItensRule(),
-        new ValorMinimoRule(),
-        new ClienteAtivoRule()
-    );
-}
-```
+## Próximos passos
 
-## Testes de Validação
-
-```java
-@Test
-void deveValidarCliente() {
-    Cliente cliente = new Cliente();
-    cliente.setEmail("email-invalido");
-
-    ValidationResult result = validator.validate(cliente);
-
-    assertThat(result.isValid()).isFalse();
-    assertThat(result.getErrors("email"))
-        .containsExactly("E-mail inválido");
-}
-```
-
-## Próximos Passos
-
-- [Validation Module Docs](https://github.com/archbase-framework/archbase-validation) - Documentação completa
-- [BusinessRuleValidator](/docs/modulos/archbase-shared-kernel) - Validator no shared-kernel
+- [Tratamento de erros](/docs/guias/error-handling)
+- [archbase-error-handling](/docs/modulos/error-handling)
+- [archbase-domain-driven-design](/docs/modulos/domain-driven-design)

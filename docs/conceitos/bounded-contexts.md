@@ -5,31 +5,33 @@ sidebar_position: 2
 
 # Bounded Contexts (Contextos Limitados)
 
-Um **Contexto Limitado** é um limite explícito dentro do qual existe um modelo de domínio. O modelo de domínio expressa uma linguagem ubíqua como um modelo de software.
+Um **contexto delimitado** é um limite explícito dentro do qual um modelo de domínio vale. Dentro dele, cada termo
+da linguagem onipresente tem um único significado.
 
-## O Que é um Bounded Context?
+## O que é um bounded context?
 
-> "Um Contexto é o cenário em que uma palavra ou afirmação aparece e isso determina o seu significado."
+> "Um contexto é o cenário em que uma palavra ou afirmação aparece, e isso determina o seu significado."
 
-Na modelagem de software, os contextos limitados representam limites lógicos, definidos por contratos dentro de artefatos de software onde o modelo é implementado.
+No software, os contextos delimitados são fronteiras lógicas, definidas por contratos, dentro das quais o modelo é
+implementado.
 
-## Exemplo Prático
+## Exemplo prático
 
-Imagine uma empresa de e-commerce. O termo "Produto" tem significados diferentes em contextos diferentes:
+Numa empresa de e-commerce, "Produto" significa coisas diferentes em contextos diferentes:
 
-![Bounded Contexts](/img/bounded-contexts.svg)
+![Bounded Contexts: Produto no Catálogo e no Suporte](/img/bounded-contexts.svg)
 
-## Por Que Separar Contextos?
+## Por que separar contextos?
 
-### Evitar Ambiguidade
+### Evitar ambiguidade
 
-O mesmo termo pode ter significados completamente diferentes, levando a confusões.
+O mesmo termo com significados diferentes leva a um modelo que não serve a ninguém.
 
 ```java
-// Contexto: Vendas
+// Contexto: Catálogo
 public class Produto {
     private String nome;
-    private Money preco;
+    private BigDecimal preco;
     private int estoque;
 }
 
@@ -37,145 +39,185 @@ public class Produto {
 public class Produto {
     private String nome;
     private String versao;
-    private List<Bug> bugsConhecidos;
-    private Date dataLancamento;
+    private List<String> bugsConhecidos;
+    private LocalDate dataLancamento;
 }
 ```
 
-### Foco no Negócio
+### Foco no negócio
 
-Cada contexto foca em um aspecto específico do domínio, sem se preocupar com outros.
+Cada contexto trata de um aspecto do domínio, sem carregar as preocupações dos outros.
 
 ## Lei de Conway
 
-> "Qualquer organização que projeta um sistema produzirá um projeto cuja estrutura é uma cópia da estrutura de comunicação da organização."
+> "Qualquer organização que projeta um sistema produzirá um projeto cuja estrutura é uma cópia da estrutura de
+> comunicação da organização."
 
-A **inversão da Lei de Conway** permite que a estrutura organizacional se alinhe com os contextos limitados.
+A **manobra inversa de Conway** organiza as equipes de acordo com os contextos desejados.
 
-### Regras de Organização
+1. **Defina limites explicitamente**, também em termos de equipe
+2. **Mantenha o modelo consistente** dentro do limite
+3. **Um modelo de subdomínio por contexto**
+4. **Uma equipe responsável** por contexto
 
-1. **Defina limites explicitamente** em termos de organização da equipe
-2. **Mantenha o modelo estritamente consistente** dentro desses limites
-3. **Um modelo de subdomínio por contexto limitado**
-4. **Uma única equipe** designada para trabalhar em um contexto limitado
+## Mapeamento de contexto
 
-## Mapeamento de Contexto
-
-Um contexto limitado nunca vive inteiramente por conta própria. Informações de diferentes contextos serão eventualmente sincronizadas.
-
-### Relações Entre Contextos
+Um contexto nunca vive sozinho: informações de contextos diferentes precisam ser sincronizadas.
 
 | Relação | Descrição |
 |---------|-----------|
-| **Parceria** | Dois contextos/equipes combinam esforços para construir interação |
-| **Cliente-Fornecedor** | Upstream pode ter sucesso independentemente dos contextos downstream |
-| **Conformista** | Upstream não se esforça para fornecer ao downstream |
-| **Kernel Compartilhado** | Explicitamente, compartilhando uma parte do modelo |
-| **Caminhos Separados** | Contextos são separados intencionalmente |
-| **Camada Anticorrupção** | Downstream constrói uma camada para evitar que o design upstream "vaze" |
+| **Parceria** | Dois contextos (e equipes) coordenam a integração juntos |
+| **Cliente-Fornecedor** | O upstream atende às necessidades do downstream, mas evolui de forma independente |
+| **Conformista** | O downstream adota o modelo do upstream como ele é |
+| **Kernel Compartilhado** | Uma parte do modelo é compartilhada explicitamente |
+| **Caminhos Separados** | Os contextos não se integram, de propósito |
+| **Camada Anticorrupção** | O downstream traduz o modelo do upstream para que ele não "vaze" |
+
+O `archbase-shared-kernel` é um exemplo de kernel compartilhado: tipos comuns (quantidade, moeda, intervalos de
+tempo, conversores) usados por vários módulos.
 
 ## Implementando no Archbase
 
-### Separação por Módulos
+### Separação por pacotes
+
+Num monólito, cada contexto é um pacote raiz com o próprio modelo. A anotação `@DomainBoundedContext` (em
+`package-info.java`) documenta a fronteira; ela não muda comportamento.
 
 ```java
-// Módulo: Vendas
-package com.empresa.vendas.domain;
+// src/main/java/com/empresa/catalogo/package-info.java
+@DomainBoundedContext
+package com.empresa.catalogo;
+
+import br.com.archbase.ddd.domain.annotations.DomainBoundedContext;
+```
+
+```java
+package com.empresa.catalogo.domain;
 
 @Entity
-@DomainEntity
-public class ProdutoVendas extends PersistenceEntityBase<ProdutoVendas, UUID> {
+@Table(name = "CATALOGO_PRODUTO")
+public class ProdutoCatalogo extends TenantPersistenceEntityBase {
+    @Column(name = "NOME")
     private String nome;
-    private Money preco;
-    private Integer estoque;
-}
-
-// Módulo: Suporte
-package com.empresa.suporte.domain;
-
-@Entity
-@DomainEntity
-public class ProdutoSuporte extends PersistenceEntityBase<ProdutoSuporte, UUID> {
-    private String nome;
-    private String versao;
-    private List<String> bugsConhecidos;
+    @Column(name = "PRECO")
+    private BigDecimal preco;
 }
 ```
 
-### Comunicação Entre Contextos
-
 ```java
-// Event-driven para comunicação assíncrona
-@Component
-public class ProdutoCriadoEventHandler {
+package com.empresa.suporte.domain;
 
-    @EventHandler
-    public void handle(ProdutoCriadoEvent event) {
-        // Sincroniza com contexto de Suporte
-        ProdutoSuporte produtoSuporte = new ProdutoSuporte(
-            event.getNome(),
-            "1.0.0",
-            new ArrayList<>()
-        );
-        suporteRepository.save(produtoSuporte);
+@Entity
+@Table(name = "SUPORTE_PRODUTO")
+public class ProdutoSuporte extends TenantPersistenceEntityBase {
+    @Column(name = "NOME")
+    private String nome;
+    @Column(name = "VERSAO")
+    private String versao;
+
+    protected ProdutoSuporte() {
+    }
+
+    public ProdutoSuporte(String produtoId, String nome, String versao) {
+        super(produtoId, null);   // reaproveita o id do Catálogo; o construtor (id, code) da base aceita
+        this.nome = nome;
+        this.versao = versao;
     }
 }
 ```
 
-## Benefícios dos Contextos Limitados
+Quem quer a fronteira verificada usa o `archbase-modular-monolith`: módulos declarados com `@Module`, ordem de
+inicialização por dependência e regras ArchUnit de fronteira (`ModuleBoundaryRules`, `ModuleDependencyRules`).
+Ver [Monólito modular](/docs/modulos/modular-monolith).
 
-### 1. Manutenibilidade
+### Comunicação entre contextos
 
-Cada contexto pode evoluir independentemente.
+Um contexto não chama o modelo do outro: avisa por evento. Há dois barramentos no framework:
 
-### 2. Escalabilidade
+| Barramento | Módulo | Entrega |
+|------------|--------|---------|
+| `SimpleEventBus` | `archbase-event-driven` | Síncrona, na thread de quem publica; o assinante implementa `Subscriber`. Não é bean: a aplicação cria e compartilha a instância |
+| `IntegrationEventBus` | `archbase-modular-monolith` | Assíncrona, num pool de threads, para o assinante do tipo exato do evento; exceção do assinante é logada e descartada |
 
-Equipes diferentes podem trabalhar em contextos diferentes.
+Com o monólito modular, o contexto de Suporte reage ao produto criado no Catálogo:
 
-### 3. Clareza
+```java
+public record ProdutoCriado(String produtoId, String nome) implements IntegrationEvent {
+    @Override public String getAggregateId() { return produtoId; }
+    @Override public String getAggregateType() { return "produto"; }
+}
 
-Semântica clara dentro de cada contexto.
+@Module(name = "suporte", dependsOn = "catalogo")
+public class SuporteModule implements ModuleLifecycle {
 
-### 4. Testabilidade
+    private final ProdutoSuporteRepository repository;
 
-Contextos isolados são mais fáceis de testar.
+    public SuporteModule(ProdutoSuporteRepository repository) {
+        this.repository = repository;
+    }
 
-## Identificando Contextos Limitados
+    @Override
+    public void onStart(ModuleContext context) {
+        context.getIntegrationEventBus().subscribe(ProdutoCriado.class, evento ->
+            repository.save(new ProdutoSuporte(evento.produtoId(), evento.nome(), "1.0.0")));
+    }
+}
 
-### Perguntas Chave
-
-1. Quais termos têm significados diferentes?
-2. Quais partes do sistema mudam em ritmos diferentes?
-3. Quais times trabalham em quais funcionalidades?
-4. Onde seria natural fazer uma "fronteira"?
-
-### Exemplo de Identificação
-
+// no Catálogo, depois de gravar
+integrationEventBus.publish(new ProdutoCriado(produto.getId(), produto.getNome()));
 ```
-Sistema de E-commerce:
-├── Catálogo (Produtos, Categorias)
-├── Vendas (Pedidos, Carrinho)
-├── Pagamentos (Transações, Faturas)
-├── Entregas (Envios, Rastreamento)
-└── Suporte (Tickets, Chamados)
-```
 
-## Anti-padrões a Evitar
+O assinante roda em outra thread: o tenant e a transação de quem publicou não vão junto. Grave o tenant no evento ou
+defina-o no assinante.
+
+:::caution
+As anotações de método `@EventHandler` e `@EventSubscribe` do `archbase-event-driven-spec` **não são lidas** por
+nenhum barramento. Use `Subscriber` (com `SimpleEventBus`), `subscribe(...)` (com `IntegrationEventBus`) ou
+`@EventListener` do Spring.
+:::
+
+## Benefícios
+
+1. **Manutenibilidade**: cada contexto evolui de forma independente
+2. **Escalabilidade de equipe**: equipes diferentes em contextos diferentes
+3. **Clareza**: semântica única dentro de cada contexto
+4. **Testabilidade**: contextos isolados são mais fáceis de testar
+
+## Identificando contextos
+
+### Perguntas-chave
+
+1. Quais termos têm significados diferentes em partes diferentes do sistema?
+2. Quais partes mudam em ritmos diferentes?
+3. Quais equipes cuidam de quais funcionalidades?
+4. Onde seria natural traçar uma fronteira?
+
+### Exemplo: e-commerce
+
+| Contexto | Conceitos |
+|----------|-----------|
+| Catálogo | Produtos, categorias |
+| Vendas | Pedidos, carrinho |
+| Pagamentos | Transações, faturas |
+| Entregas | Envios, rastreamento |
+| Suporte | Tickets, chamados |
+
+## Anti-padrões
 
 :::danger Não faça
-- Misturar conceitos de diferentes contextos na mesma classe
-- Criar dependências diretas entre contextos diferentes
-- Usar o mesmo modelo para tudo
+- Misturar conceitos de contextos diferentes na mesma classe
+- Referenciar entidades de outro contexto diretamente (use o id)
+- Usar um único modelo para tudo
 :::
 
 :::tip Faça
-- Mantenha contextos separados em módulos/pacotes distintos
+- Mantenha cada contexto em pacote ou módulo próprio
 - Use eventos para comunicação entre contextos
-- Respeite os limites de cada contexto
+- Verifique as fronteiras em teste (`archbase-architecture-rules`, `archbase-modular-monolith`)
 :::
 
-## Próximos Passos
+## Próximos passos
 
 - [Value Objects](/docs/conceitos/value-objects) - Objetos de valor
-- [Agregados](/docs/conceitos/aggregates) - Consistência dentro de contextos
-- [CQRS](/docs/guias/implementing-cqrs) - Comunicação entre contextos
+- [Agregados](/docs/conceitos/aggregates) - Consistência dentro do contexto
+- [EventBus](/docs/api/event-bus) - Eventos em memória

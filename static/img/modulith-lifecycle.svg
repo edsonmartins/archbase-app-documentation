@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 1100 610" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="seta" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/>
+    </marker>
+    <marker id="setaCinza" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#555"/>
+    </marker>
+    <marker id="setaAmbar" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#f59e0b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1100" height="610" rx="14" fill="#ffffff"/>
+
+  <text x="550" y="36" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">Ciclo de vida dos módulos — ModuleDiscoveryListener</text>
+  <text x="550" y="58" text-anchor="middle" font-size="12" fill="#555">Tudo roda no ContextRefreshedEvent do próprio contexto; o encerramento, no ContextClosedEvent</text>
+
+  <!-- Etapa 1 -->
+  <rect x="30" y="80" width="240" height="170" rx="10" fill="#f0f9ff" stroke="#0EA5E9" stroke-width="2"/>
+  <rect x="30" y="80" width="240" height="32" rx="10" fill="#0EA5E9"/>
+  <rect x="30" y="102" width="240" height="10" fill="#0EA5E9"/>
+  <text x="150" y="101" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">1. Descoberta</text>
+  <text x="44" y="134" font-size="11" fill="#333">getBeansWithAnnotation(Module)</text>
+  <text x="44" y="154" font-size="11" fill="#333">um ModuleDescriptor por bean,</text>
+  <text x="44" y="170" font-size="11" fill="#333">com dependsOn, order, enabled</text>
+  <text x="44" y="190" font-size="11" fill="#333">ModuleRegistry.register(...)</text>
+  <text x="44" y="216" font-size="11" fill="#dc2626">nome repetido:</text>
+  <text x="44" y="232" font-size="11" fill="#dc2626">ModuleRegistrationException</text>
+
+  <!-- Etapa 2 -->
+  <rect x="300" y="80" width="240" height="170" rx="10" fill="#f0f9ff" stroke="#0EA5E9" stroke-width="2"/>
+  <rect x="300" y="80" width="240" height="32" rx="10" fill="#0EA5E9"/>
+  <rect x="300" y="102" width="240" height="10" fill="#0EA5E9"/>
+  <text x="420" y="101" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">2. Validação de dependências</text>
+  <text x="314" y="134" font-size="11" fill="#333">se validate-dependencies-on-</text>
+  <text x="314" y="150" font-size="11" fill="#333">startup=true (padrão):</text>
+  <text x="314" y="170" font-size="11" fill="#333">validateDependencies()</text>
+  <text x="314" y="190" font-size="11" fill="#333">dependência não registrada ou ciclo</text>
+  <text x="314" y="216" font-size="11" fill="#dc2626">ModuleDependencyException</text>
+  <text x="314" y="232" font-size="11" fill="#dc2626">(a aplicação não sobe)</text>
+
+  <!-- Etapa 3 -->
+  <rect x="570" y="80" width="240" height="170" rx="10" fill="#f0f9ff" stroke="#0EA5E9" stroke-width="2"/>
+  <rect x="570" y="80" width="240" height="32" rx="10" fill="#0EA5E9"/>
+  <rect x="570" y="102" width="240" height="10" fill="#0EA5E9"/>
+  <text x="690" y="101" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">3. Ordem de subida</text>
+  <text x="584" y="134" font-size="11" fill="#333">getStartupOrder():</text>
+  <text x="584" y="154" font-size="11" fill="#333">só módulos com enabled = true</text>
+  <text x="584" y="174" font-size="11" fill="#333">ordem topológica por dependsOn</text>
+  <text x="584" y="194" font-size="11" fill="#333">empate: menor order,</text>
+  <text x="584" y="210" font-size="11" fill="#333">depois name (alfabético)</text>
+  <text x="584" y="232" font-size="11" fill="#555">desligado: "Skipping disabled"</text>
+
+  <!-- Etapa 4 -->
+  <rect x="840" y="80" width="230" height="170" rx="10" fill="#f0f9ff" stroke="#0EA5E9" stroke-width="2"/>
+  <rect x="840" y="80" width="230" height="32" rx="10" fill="#0EA5E9"/>
+  <rect x="840" y="102" width="230" height="10" fill="#0EA5E9"/>
+  <text x="955" y="101" text-anchor="middle" font-size="13" font-weight="600" fill="#ffffff">4. Início, um por vez</text>
+  <text x="854" y="134" font-size="11" fill="#333">STARTING</text>
+  <text x="854" y="154" font-size="11" fill="#333">onStart(ModuleContext), se o</text>
+  <text x="854" y="170" font-size="11" fill="#333">bean implementa ModuleLifecycle</text>
+  <text x="854" y="190" font-size="11" fill="#333">STARTED</text>
+  <text x="854" y="216" font-size="11" fill="#dc2626">exceção: FAILED, onError(e),</text>
+  <text x="854" y="232" font-size="11" fill="#dc2626">ModuleException relançada</text>
+
+  <line x1="272" y1="165" x2="296" y2="165" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+  <line x1="542" y1="165" x2="566" y2="165" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+  <line x1="812" y1="165" x2="836" y2="165" stroke="#0284c7" stroke-width="2" marker-end="url(#seta)"/>
+
+  <!-- Exemplo de grafo -->
+  <rect x="30" y="280" width="620" height="300" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="46" y="306" font-size="13" font-weight="600" fill="#1a1a1a">Exemplo: ordem calculada a partir de @Module(dependsOn)</text>
+
+  <rect x="60" y="340" width="150" height="56" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="135" y="363" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">catalogo</text>
+  <text x="135" y="382" text-anchor="middle" font-size="11" fill="#555">sem dependsOn</text>
+
+  <rect x="60" y="470" width="150" height="56" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="135" y="493" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">clientes</text>
+  <text x="135" y="512" text-anchor="middle" font-size="11" fill="#555">sem dependsOn</text>
+
+  <rect x="270" y="405" width="150" height="56" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="345" y="428" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">pedidos</text>
+  <text x="345" y="447" text-anchor="middle" font-size="11" fill="#555">catalogo, clientes</text>
+
+  <rect x="470" y="405" width="150" height="56" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="545" y="428" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">faturamento</text>
+  <text x="545" y="447" text-anchor="middle" font-size="11" fill="#555">pedidos</text>
+
+  <!-- setas dependsOn: dependente -> dependência -->
+  <line x1="270" y1="420" x2="214" y2="384" stroke="#555" stroke-width="1.5" marker-end="url(#setaCinza)"/>
+  <line x1="270" y1="447" x2="214" y2="484" stroke="#555" stroke-width="1.5" marker-end="url(#setaCinza)"/>
+  <line x1="470" y1="433" x2="424" y2="433" stroke="#555" stroke-width="1.5" marker-end="url(#setaCinza)"/>
+  <text x="230" y="350" font-size="10" fill="#555">seta = dependsOn</text>
+
+  <circle cx="60" cy="340" r="13" fill="#f59e0b"/>
+  <text x="60" y="345" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <circle cx="60" cy="470" r="13" fill="#f59e0b"/>
+  <text x="60" y="475" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <circle cx="270" cy="405" r="13" fill="#f59e0b"/>
+  <text x="270" y="410" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+  <circle cx="470" cy="405" r="13" fill="#f59e0b"/>
+  <text x="470" y="410" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+  <text x="46" y="560" font-size="11" fill="#333">catalogo e clientes empatam (order 0): vence o nome. Subida 1 → 4; parada 4 → 1.</text>
+
+  <!-- Encerramento e saúde -->
+  <rect x="680" y="280" width="390" height="140" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="2"/>
+  <text x="696" y="306" font-size="13" font-weight="600" fill="#1a1a1a">5. Encerramento (ContextClosedEvent)</text>
+  <text x="696" y="330" font-size="11" fill="#333">getShutdownOrder() = ordem de subida invertida</text>
+  <text x="696" y="350" font-size="11" fill="#333">só módulos em STARTED:</text>
+  <text x="696" y="370" font-size="11" fill="#333">STOPPING → onStop() → STOPPED</text>
+  <text x="696" y="390" font-size="11" fill="#dc2626">exceção em onStop: FAILED, só logada;</text>
+  <text x="696" y="406" font-size="11" fill="#dc2626">os demais continuam parando</text>
+
+  <rect x="680" y="440" width="390" height="140" rx="10" fill="#f0f9ff" stroke="#38bdf8" stroke-width="2"/>
+  <text x="696" y="466" font-size="13" font-weight="600" fill="#1a1a1a">ModuleHealthIndicator (/actuator/health)</text>
+  <text x="696" y="490" font-size="11" fill="#333">enabled = false: saudável ("Module is disabled")</text>
+  <text x="696" y="510" font-size="11" fill="#333">STARTED: saudável se isHealthy() devolve true</text>
+  <text x="696" y="530" font-size="11" fill="#dc2626">qualquer outro estado (FAILED, STOPPED...):</text>
+  <text x="696" y="546" font-size="11" fill="#dc2626">não saudável, indicador DOWN</text>
+  <text x="696" y="568" font-size="11" fill="#555">nenhum módulo registrado: UNKNOWN</text>
+</svg>

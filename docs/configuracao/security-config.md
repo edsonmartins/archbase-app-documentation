@@ -5,415 +5,258 @@ sidebar_position: 1
 
 # Configuração de Segurança
 
-Configurações de YAML, ambiente e deployment para o módulo de segurança.
+Referência das propriedades lidas pelo `archbase-security` 3.5.0, com o valor padrão que o código usa. O que ligar em
+produção, e em que ordem, está em [Endurecimento de segurança](./security-hardening).
 
-## Estrutura de Configuração
+:::info Os padrões preservam o comportamento antigo
+Várias proteções existem mas vêm **inertes** por padrão, para que atualizar o framework não mude o resultado de
+requisições que hoje passam. A subida registra em WARN quais estão inertes. Não confunda "sobe sem erro" com
+"está protegido".
+:::
+
+## Mínimo para subir
+
+Sem valor padrão — sem elas, a aplicação não sobe (placeholder não resolvido):
+
+```properties
+archbase.security.jwt.secret-key=${JWT_SECRET}            # Base64 padrão, >= 32 bytes decodificados (HS256)
+archbase.security.jwt.token-expiration=3600000            # ms
+archbase.security.jwt.refresh-expiration=604800000        # ms
+archbase.security.whitelist=                              # pode ficar vazia, mas precisa existir
+archbase.security.cors.allowed-origins=https://app.exemplo.com
+archbase.security.cors.allowed-methods=GET,POST,PUT,PATCH,DELETE,OPTIONS
+archbase.security.cors.allowed-headers=Authorization,Content-Type,X-TENANT-ID,X-COMPANY-ID
+archbase.security.cors.allow-credentials=true
+```
+
+Não impede a subida, mas é obrigatória na prática se você usa `@HasPermission` — sem ela o catálogo fica vazio e toda
+anotação nega:
+
+```properties
+archbase.security.scan-packages=com.suaempresa.seuapp
+```
+
+O mesmo em YAML:
 
 ```yaml
 archbase:
   security:
-    # Habilita/desabilita o módulo de segurança
-    enabled: true
-
-    # Configurações JWT
     jwt:
-      secret: ${JWT_SECRET:minha-chave-secreta-de-pelo-menos-256-bits}
-      expiration: 900000        # 15 minutos (access token)
-      refresh-expiration: 604800000  # 7 dias (refresh token)
-      issuer: archbase-app
-
-    # Segurança em nível de método
-    method:
-      enabled: true              # Habilita @HasPermission
-      pre-post-enabled: true     # Habilita @Pre/@Post authorize
-
-    # Cache de permissões
-    permission:
-      cache:
-        enabled: true
-        ttl: 300                 # 5 minutos
-        max-size: 1000
-
-    # Configurações de logout
-    logout:
-      revoke-refresh-token: true # Revoga refresh token no logout
-
-    # API Tokens para integrações
-    api-token:
-      enabled: true
-      header-prefix: X-API-Token
-
-    # Intervalos de acesso
-    access-schedule:
-      enabled: false
-      timezone: America/Sao_Paulo
-
-    # Limpeza de tokens
-    token-cleanup:
-      enabled: true
-      cron: "0 0 2 * * ?"
-
-  # Multi-tenancy (se aplicável)
-  multitenancy:
-    enabled: true
-    strategy: COLUMN
-    tenant-resolver: header
-    tenant-header: X-Tenant-ID
+      secret-key: ${JWT_SECRET}
+      token-expiration: 3600000
+      refresh-expiration: 604800000
+    whitelist: ""
+    scan-packages: com.suaempresa.seuapp
+    cors:
+      allowed-origins: https://app.exemplo.com
+      allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+      allowed-headers: Authorization,Content-Type,X-TENANT-ID,X-COMPANY-ID
+      allow-credentials: true
 ```
 
-## Configurações por Ambiente
+`whitelist`, `cors.*` e `public-paths.*` são lidas pela `DefaultArchbaseSecurityConfiguration`. Com uma configuração
+própria (`CustomSecurityConfiguration`), elas deixam de valer e a sua classe responde pelos mesmos pontos.
 
-### Desenvolvimento
+:::danger Propriedades que não existem
+Documentação antiga citava chaves que o código **nunca leu**. Se estão no seu `application.yml`, não têm efeito:
 
-```yaml
-# application-dev.yml
-archbase:
-  security:
-    jwt:
-      secret: dev-secret-key-for-testing-only-do-not-use-in-production
-      expiration: 3600000        # 1 hora para facilitar dev
-    method:
-      enabled: true
-    permission:
-      cache:
-        enabled: false           # Desabilita cache em dev
+| Errado | Certo |
+|---|---|
+| `archbase.security.jwt.secret` | `archbase.security.jwt.secret-key` |
+| `archbase.security.jwt.expiration` | `archbase.security.jwt.token-expiration` |
+| `archbase.security.jwt.issuer` | — não existe |
+| `archbase.security.method.enabled`, `method.pre-post-enabled` | — não existem; o `MethodSecurityConfig` liga só `prePostEnabled` |
+| `archbase.security.permission.cache.*` | — não há cache de permissões |
+| `archbase.security.logout.revoke-refresh-token` | — o logout sempre revoga todos os tokens do usuário |
+| `archbase.security.api-token.enabled`, `api-token.header-prefix` | — não existem; o token de API vai em `Authorization` |
+| `archbase.security.access-schedule.*` | — não existem; o horário de acesso não é aplicado no login |
+| `archbase.security.token-cleanup.*` | `archbase.security.token.cleanup.*` |
+| `archbase.security.password.require-special-char` | `archbase.security.password.require-special` |
+| `archbase.security.authentication.contexts` | — os contextos vêm do `AuthenticationBusinessDelegate` da aplicação |
+| `archbase.multitenancy.strategy`, `tenant-resolver`, `tenant-header` | — não existem; o cabeçalho é sempre `X-TENANT-ID` |
+:::
+
+## Referência
+
+### Módulo e JWT
+
+| Propriedade | Padrão | Descrição |
+|---|---|---|
+| `archbase.security.enabled` | `true` | `false` desliga o módulo de fato (desde a 3.5.0); com Spring Security no classpath, vale a cadeia padrão do Spring Boot |
+| `archbase.security.jwt.secret-key` | **obrigatória** | Chave HS256 em Base64 padrão, ≥ 32 bytes (`openssl rand -base64 48`) |
+| `archbase.security.jwt.token-expiration` | **obrigatória** | Validade do access token, em ms |
+| `archbase.security.jwt.refresh-expiration` | **obrigatória** | Validade do refresh token, em ms |
+| `archbase.security.jwt.strict-token-use` | `false` | Recusa JWT sem o claim `token_use` (emitido antes da 3.0.11) |
+| `archbase.security.jwt.accept-token-query-param` | `true` | Aceita credencial em `?token=` (JWT ou token de API) |
+
+### Rotas públicas, CORS e logout
+
+| Propriedade | Padrão | Descrição |
+|---|---|---|
+| `archbase.security.whitelist` | **obrigatória** | Rotas anônimas, separadas por vírgula, **somadas** à whitelist padrão (`/api/v1/auth/**`, `/api/v1/apiToken/activate`, `/error`) |
+| `archbase.security.public-paths.actuator` | `true` | Libera `/actuator/**` |
+| `archbase.security.public-paths.swagger` | `true` | Libera Swagger/OpenAPI |
+| `archbase.security.public-paths.static-files` | `true` | Libera `/api/files/**`, `/static/**` e `/*.html`, `/*.png`, `/*.jpg`, `/*.jpeg` |
+| `archbase.security.public-paths.registration` | `true` | Auto-cadastro anônimo em `POST /api/v1/auth/register` |
+| `archbase.security.public-paths.legacy-app-routes` | `true` | Duas rotas de aplicação específica (deprecado) |
+| `archbase.security.cors.allowed-origins` / `allowed-methods` / `allowed-headers` / `allow-credentials` | **obrigatórias** | CORS. Nunca `*` com `allow-credentials=true` |
+| `archbase.security.logout.enabled` | `true` | Registra o logout na cadeia de segurança |
+| `archbase.security.logout.url` | `/api/v1/auth/logout` | Caminho do logout; um controller seu no mesmo caminho deixa de ser chamado |
+
+### Autorização (core de cinco portões)
+
+| Propriedade | Padrão | Descrição |
+|---|---|---|
+| `archbase.security.scan-packages` | vazio | Pacotes varridos em busca de `@HasPermission` para alimentar o catálogo |
+| `archbase.security.sync.mode` | `apply` | `apply` grava; `report` só registra em log o que faria; `refresh` reescreve descrição, rótulo e categoria das capacidades a partir do código (use uma vez e volte para `apply`). O nível mínimo nunca é reescrito |
+| `archbase.security.permission.require-active` | `false` | Só considera permissões de ações e recursos ativos |
+| `archbase.security.access-level.enabled` | `false` | Liga o portão LEVEL |
+| `archbase.security.access-level.default` | `READER` | Nível de quem não tem perfil, ou cujo perfil não tem nível |
+| `archbase.security.require-role.no-resolver-policy` | `permit` | Sem `ArchbaseRoleResolver`: `permit` libera qualquer usuário ativo; `deny` nega |
+| `archbase.security.admin-endpoints.policy` | `permit` | Endpoints administrativos de segurança: `permit` (qualquer autenticado), `admin-only`, `permission` |
+| `archbase.security.admin-guard.enabled` | `true` | Não-administrador não cria nem promove administrador |
+| `archbase.security.admin-guard.allow-unverifiable-principal` | `false` | Libera a gestão de usuários para principal que não é `UserEntity` |
+| `archbase.security.diagnostics.enabled` | `false` | Expõe `/api/v1/security/diagnostics/*` (exige `isAdministrator` mesmo ligado) |
+| `archbase.security.hardening.validation` | `fail` | `fail` não sobe se uma proteção ligada não puder funcionar; `warn`; `off` |
+
+### Tenant e empresa
+
+| Propriedade | Padrão | Descrição |
+|---|---|---|
+| `archbase.app.tenant.default.id` | — | Tenant usado quando a requisição não traz `X-TENANT-ID`. Configure explicitamente |
+| `archbase.app.tenant.fail-on-missing` | `false` | Recusa a operação sem tenant no contexto em vez de cair no tenant padrão |
+| `archbase.app.tenant.accept-query-param` | `true` | Aceita `X-TENANT-ID` / `X-COMPANY-ID` na query string |
+| `archbase.security.company.validation` | `off` | Confere `X-COMPANY-ID` contra o usuário (`off` \| `warn` \| `enforce`). Exige um bean `ArchbaseCompanyAccessResolver`; com `enforce`, sem ele a aplicação não sobe |
+| `archbase.multitenancy.async.propagate-security-context` | `true` | Propaga o usuário autenticado para tarefas `@Async` |
+
+### Senha, MFA e tentativas
+
+| Propriedade | Padrão | Descrição |
+|---|---|---|
+| `archbase.security.password.min-length` | `0` | Comprimento mínimo |
+| `archbase.security.password.require-digit` / `require-uppercase` / `require-lowercase` / `require-special` | `false` | Classes de caractere exigidas |
+| `archbase.security.password.block-common` | `false` | Recusa senhas comuns |
+| `archbase.security.password.expiration-days` | `0` | Validade da senha em dias (`0` = sem expiração periódica) |
+| `archbase.security.password-change.revoke-sessions` | `false` | Troca autenticada de senha desloga as outras sessões |
+| `archbase.security.prevent-user-enumeration` | `false` | Resposta uniforme no pedido de reset de senha |
+| `archbase.security.mfa.issuer` | `Archbase` | Nome exibido no app autenticador |
+| `archbase.security.crypto.key` | vazio | Chave AES do segredo MFA (Base64 de 16/24/32 bytes). Vazia, ativar MFA falha |
+| `archbase.security.rate-limit.enabled` | `true` | Contagem de falhas em login, MFA e reset |
+| `archbase.security.rate-limit.max-attempts` / `window-seconds` / `block-seconds` | `10` / `900` / `900` | Limite, janela e bloqueio |
+| `archbase.security.rate-limit.discovery.max-attempts` / `discovery.block-seconds` | `200` / `300` | Limite próprio do `GET /api/v1/auth/tenants` |
+| `archbase.security.client-ip.trust-forwarded-for` | `false` | Usa `X-Forwarded-For` como origem. Só atrás de proxy que sobrescreve o cabeçalho |
+
+### Token de API
+
+| Propriedade | Padrão | Descrição |
+|---|---|---|
+| `archbase.security.api-token.hash-enabled` | `true` | Grava só o hash SHA-256; `false` volta a gravar em claro |
+| `archbase.security.api-token.hash-migration-enabled` | `true` | Calcula na subida o hash dos tokens antigos |
+| `archbase.security.api-token.purge-plaintext` | `false` | **Irreversível**: apaga o valor em claro dos tokens existentes |
+
+### Trilha, limpeza e esquema
+
+| Propriedade | Padrão | Descrição |
+|---|---|---|
+| `archbase.security.audit.enabled` | `false` | Trilha de eventos (`SEGURANCA_EVENTO`) e Envers |
+| `archbase.security.audit.tenant-scoped` | `false` | Leitura da trilha restrita ao tenant de quem consulta |
+| `archbase.security.audit.retention-months` | `12` | Purga agendada (`0` desliga) |
+| `archbase.security.audit.retention-cron` | `0 30 3 * * *` | Horário da purga |
+| `archbase.security.token.cleanup.enabled` | `false` | Purga de tokens expirados; exige `@EnableScheduling` na aplicação |
+| `archbase.security.token.cleanup.retention-days` | `30` | Dias de retenção |
+| `archbase.security.token.cleanup.cron` | `0 0 1 * * ?` | Horário da limpeza |
+| `archbase.security.schema.mode` | `apply` | `apply` cria na subida o que falta das 16 tabelas do módulo; `report` só loga o DDL; `off` |
+| `archbase.security.schema.fail-on-error` | `false` | `true` impede a subida se o DDL falhar |
+
+Os módulos opt-in têm propriedades próprias: [archbase-security-oidc](/docs/modulos/security-oidc)
+(`archbase.security.oidc.*`) e [archbase-controlplane](/docs/modulos/controlplane) (`archbase.controlplane.*`).
+
+## Segredos por ambiente
+
+Mantenha os segredos fora do repositório e referencie variáveis de ambiente no `application.properties`:
+
+```properties
+archbase.security.jwt.secret-key=${JWT_SECRET}
+archbase.security.crypto.key=${ARCHBASE_CRYPTO_KEY}
 ```
-
-### Produção
-
-```yaml
-# application-prod.yml
-archbase:
-  security:
-    jwt:
-      # SEMPRE usar variável de ambiente
-      secret: ${JWT_SECRET}
-      expiration: 900000         # 15 minutos
-      refresh-expiration: 604800000  # 7 dias
-    method:
-      enabled: true
-    permission:
-      cache:
-        enabled: true
-        ttl: 300
-```
-
-## Variáveis de Ambiente
-
-### .env (Desenvolvimento)
 
 ```bash
-# JWT Secrets
-JWT_SECRET=dev-secret-key-change-in-production
-JWT_EXPIRATION=900000
-JWT_REFRESH_EXPIRATION=604800000
-
-# Security
-ARCHBASE_SECURITY_ENABLED=true
-ARCHBASE_SECURITY_METHOD_ENABLED=true
-ARCHBASE_SECURITY_PERMISSION_CACHE_ENABLED=true
-
-# Multi-tenancy
-ARCHBASE_MULTITENANCY_ENABLED=true
-ARCHBASE_MULTITENANCY_TENANT_HEADER=X-Tenant-ID
+export JWT_SECRET="$(openssl rand -base64 48)"
+export ARCHBASE_CRYPTO_KEY="$(openssl rand -base64 32)"
 ```
 
 ### Docker Compose
 
 ```yaml
-version: '3.8'
-
 services:
   app:
-    image: archbase-app:latest
+    image: minha-app:latest
     environment:
-      - JWT_SECRET=${JWT_SECRET}
-      - JWT_EXPIRATION=900000
-      - JWT_REFRESH_EXPIRATION=604800000
-      - ARCHBASE_SECURITY_ENABLED=true
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/archbase
+      JWT_SECRET: ${JWT_SECRET}
+      ARCHBASE_CRYPTO_KEY: ${ARCHBASE_CRYPTO_KEY}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/app
     ports:
       - "8080:8080"
-    depends_on:
-      - postgres
-
-  postgres:
-    image: postgres:16
-    environment:
-      - POSTGRES_DB=archbase
-      - POSTGRES_USER=archbase
-      - POSTGRES_PASSWORD=${DB_PASSWORD}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
-volumes:
-  postgres_data:
 ```
 
-### Kubernetes Secrets
+### Kubernetes
 
 ```yaml
 apiVersion: v1
 kind: Secret
 metadata:
-  name: archbase-secrets
+  name: app-secrets
 type: Opaque
 stringData:
-  jwt-secret: "your-jwt-secret-here"
-  db-password: "your-db-password-here"
+  jwt-secret: "<saída de openssl rand -base64 48>"
+  crypto-key: "<saída de openssl rand -base64 32>"
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: archbase-config
-data:
-  jwt-expiration: "900000"
-  jwt-refresh-expiration: "604800000"
-  security-enabled: "true"
-```
-
-### Deployment Kubernetes
-
-```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: archbase-app
+  name: minha-app
 spec:
   template:
     spec:
       containers:
-      - name: app
-        image: archbase-app:latest
-        env:
-        - name: JWT_SECRET
-          valueFrom:
-            secretKeyRef:
-              name: archbase-secrets
-              key: jwt-secret
-        - name: JWT_EXPIRATION
-          valueFrom:
-            configMapKeyRef:
-              name: archbase-config
-              key: jwt-expiration
-        - name: ARCHBASE_SECURITY_ENABLED
-          value: "true"
+        - name: app
+          image: minha-app:latest
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: jwt-secret }
+            - name: ARCHBASE_CRYPTO_KEY
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: crypto-key }
 ```
 
-## Configuração Java (CORS)
+## Por ambiente
 
-```java
-@Configuration
-public class SecurityConfiguration extends ArchbaseSecurityConfig {
-
-    @Bean
-    public CustomSecurityConfiguration customSecurityConfiguration() {
-        return CustomSecurityConfiguration.builder()
-            .publicEndpoints(
-                "/api/v1/auth/**",
-                "/api/v1/public/**",
-                "/actuator/health",
-                "/swagger-ui/**",
-                "/v3/api-docs/**"
-            )
-            .corsAllowedOrigins(
-                "https://app.seudominio.com",
-                "https://admin.seudominio.com"
-            )
-            .corsAllowedMethods(
-                "GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"
-            )
-            .corsAllowedHeaders(
-                "Authorization",
-                "Content-Type",
-                "X-Tenant-ID",
-                "X-Company-ID"
-            )
-            .corsAllowCredentials(true)
-            .build();
-    }
-}
+```properties
+# application-dev.properties
+archbase.security.jwt.token-expiration=3600000
+archbase.security.cors.allowed-origins=http://localhost:3000,http://localhost:5173
+archbase.security.diagnostics.enabled=true
 ```
 
-## Configuração Avançada
-
-### Multiple Contexts
-
-```yaml
-archbase:
-  security:
-    authentication:
-      # Contextos disponíveis
-      contexts:
-        - STORE_APP
-        - CUSTOMER_APP
-        - DRIVER_APP
-        - WEB_ADMIN
-      default-context: WEB_ADMIN
+```properties
+# application-prod.properties — ponto de partida; o resto está em "Endurecimento de segurança"
+archbase.security.jwt.token-expiration=900000
+archbase.security.cors.allowed-origins=https://app.exemplo.com
+archbase.security.public-paths.actuator=false
+archbase.security.public-paths.swagger=false
+archbase.security.public-paths.registration=false
+archbase.security.public-paths.legacy-app-routes=false
+archbase.security.whitelist=/actuator/health
+# admin-only quebra o auto-registro de telas do archbase-react (ver Endurecimento, Passo 1)
+archbase.security.admin-endpoints.policy=admin-only
+# crie antes as tabelas _AUD (deployment/sql/auditoria-seguranca-*.sql)
+archbase.security.audit.enabled=true
+archbase.security.audit.tenant-scoped=true
 ```
 
-### Password Requirements
+## Próximos passos
 
-```yaml
-archbase:
-  security:
-    password:
-      min-length: 8
-      require-uppercase: true
-      require-lowercase: true
-      require-digit: true
-      require-special-char: false
-```
-
-### Token Cleanup
-
-```yaml
-archbase:
-  security:
-    token-cleanup:
-      enabled: true
-      cron: "0 0 2 * * ?"  # 2h da manhã todos os dias
-```
-
----
-
-## Whitelist de Endpoints
-
-Endpoints públicos que não exigem autenticação podem ser configurados via YAML:
-
-```yaml
-archbase:
-  security:
-    whitelist: /api/v1/public/**,/actuator/health,/swagger-ui/**,/v3/api-docs/**
-```
-
-### Exemplos de Whitelist
-
-```yaml
-# Webhooks e endpoints públicos
-archbase:
-  security:
-    whitelist: >
-      /api/v1/webhook/**,
-      /api/v1/public/**,
-      /actuator/health,
-      /actuator/info,
-      /swagger-ui/**,
-      /v3/api-docs/**,
-      /api/v1/auth/**
-
-# Apenas health check e auth em produção
-archbase:
-  security:
-    whitelist: /actuator/health,/api/v1/auth/**
-```
-
----
-
-## Scan de Pacotes
-
-Configure os pacotes onde o Archbase deve escanear controllers e componentes:
-
-```yaml
-archbase:
-  security:
-    scan-packages: br.com.exemplo.rest.infrastructure.input.rest
-```
-
-### Múltiplos Pacotes
-
-```yaml
-archbase:
-  security:
-    scan-packages: >
-      br.com.exemplo.rest.infrastructure.input.rest,
-      br.com.exemplo.api.controllers,
-      br.com.exemplo.modules.adapters.in
-```
-
----
-
-## CORS via YAML
-
-CORS também pode ser configurado diretamente no YAML:
-
-```yaml
-archbase:
-  security:
-    cors:
-      allowed-origins: http://localhost:3000,https://app.example.com
-      allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
-      allowed-headers: Authorization,Content-Type,X-Tenant-ID,X-Company-ID
-      allow-credentials: true
-```
-
-### CORS por Ambiente
-
-```yaml
-# Desenvolvimento
-archbase:
-  security:
-    cors:
-      allowed-origins: http://localhost:3000,http://localhost:4200
-      allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
-      allowed-headers: Authorization,Content-Type,Accept,X-Requested-With
-      allow-credentials: true
-
-# Produção
-archbase:
-  security:
-    cors:
-      allowed-origins: https://app.example.com,https://admin.example.com
-      allowed-methods: GET,POST,PUT,DELETE,PATCH,OPTIONS
-      allowed-headers: Authorization,Content-Type,X-Tenant-ID
-      allow-credentials: true
-```
-
-## Referência de Propriedades
-
-| Propriedade | Tipo | Default | Descrição |
-|-------------|------|---------|-----------|
-| `archbase.security.enabled` | boolean | false | Habilita módulo de segurança |
-| `archbase.security.jwt.secret` | String | - | Chave secreta JWT (obrigatório) |
-| `archbase.security.jwt.expiration` | long | 900000 | Expiração access token (ms) |
-| `archbase.security.jwt.refresh-expiration` | long | 604800000 | Expiração refresh token (ms) |
-| `archbase.security.jwt.issuer` | String | archbase-app | Emissor dos tokens |
-| `archbase.security.method.enabled` | boolean | true | Habilita segurança em métodos |
-| `archbase.security.permission.cache.enabled` | boolean | true | Habilita cache de permissões |
-| `archbase.security.permission.cache.ttl` | int | 300 | TTL do cache (segundos) |
-| `archbase.security.permission.cache.max-size` | int | 1000 | Tamanho máximo do cache |
-| `archbase.security.logout.revoke-refresh-token` | boolean | true | Revoga token no logout |
-| `archbase.security.api-token.enabled` | boolean | true | Habilita API tokens |
-| `archbase.security.api-token.header-prefix` | String | X-API-Token | Prefixo do header API token |
-| `archbase.security.whitelist` | String | - | Endpoints públicos (separados por vírgula) |
-| `archbase.security.scan-packages` | String | - | Pacotes para escanear controllers |
-| `archbase.security.cors.allowed-origins` | String | - | Origens CORS permitidas |
-| `archbase.security.cors.allowed-methods` | String | GET,POST,... | Métodos HTTP permitidos |
-| `archbase.security.cors.allowed-headers` | String | - | Headers permitidos |
-| `archbase.security.cors.allow-credentials` | boolean | true | Permitir credenciais CORS |
-| `archbase.security.token-cleanup.enabled` | boolean | true | Habilita limpeza de tokens |
-| `archbase.security.token-cleanup.cron` | String | - | Cron para limpeza |
-| `archbase.security.access-schedule.enabled` | boolean | false | Habilita intervalos de acesso |
-| `archbase.security.access-schedule.timezone` | String | America/Sao_Paulo | Timezone para intervalos |
-
-## Checklist de Segurança
-
-:::danger Antes de ir para produção
-
-- [ ] JWT_SECRET com 256+ bits gerado aleatoriamente
-- [ ] HTTPS habilitado em todos os ambientes
-- [ ] CORS configurado apenas para origens confiáveis
-- [ ] Access tokens com expiração curta (15-30 min)
-- [ ] Refresh tokens com expiração maior (7-30 dias)
-- [ ] Rate limiting configurado
-- [ ] Auditoria de logs ativa
-- [ ] Tokens nunca commitados no repositório
-- [ ] Variáveis de ambiente para secrets
-- [ ] Revogação de tokens implementada
-
-:::
-
-## Próximos Passos
-
-- [Guia de Segurança](/docs/guias/security-setup) - Implementação completa
-- [Módulo Security](/docs/modulos/security) - Anotações e recursos avançados
+- [Endurecimento de segurança](./security-hardening) — o que ligar em produção, em que ordem
+- [Guia de Segurança](/docs/guias/security-setup) — implementação completa
+- [Módulo archbase-security](/docs/modulos/security) — anotações e funcionamento

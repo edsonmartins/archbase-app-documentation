@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 1000 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hierarquia das interfaces de repositório do Archbase">
+  <defs>
+    <style>
+      text { font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #333; }
+      .title { font-size: 20px; font-weight: 700; fill: #1a1a1a; }
+      .h { font-size: 13px; font-weight: 700; fill: #1a1a1a; }
+      .b { font-size: 11.5px; fill: #333; }
+      .s { font-size: 10.5px; fill: #555; }
+      .code { font-family: 'JetBrains Mono', Menlo, Consolas, monospace; font-size: 11px; fill: #0c4a6e; }
+      .warn { font-size: 11.5px; fill: #991b1b; }
+    </style>
+    <marker id="arr" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/>
+    </marker>
+    <marker id="arrA" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#f59e0b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="720" rx="16" fill="#ffffff"/>
+  <text x="500" y="38" text-anchor="middle" class="title">Interfaces de repositório e o que cada uma acrescenta</text>
+
+  <!-- Linha 1: Spring Data -->
+  <g>
+    <rect x="30" y="62" width="220" height="54" rx="8" fill="#f0f9ff" stroke="#7dd3fc"/>
+    <text x="140" y="85" text-anchor="middle" class="h">PagingAndSortingRepository</text>
+    <text x="140" y="103" text-anchor="middle" class="s">Spring Data</text>
+    <rect x="270" y="62" width="220" height="54" rx="8" fill="#f0f9ff" stroke="#7dd3fc"/>
+    <text x="380" y="85" text-anchor="middle" class="h">CrudRepository</text>
+    <text x="380" y="103" text-anchor="middle" class="s">Spring Data</text>
+    <rect x="510" y="62" width="220" height="54" rx="8" fill="#f0f9ff" stroke="#7dd3fc"/>
+    <text x="620" y="85" text-anchor="middle" class="h">QuerydslPredicateExecutor</text>
+    <text x="620" y="103" text-anchor="middle" class="s">Spring Data QueryDSL</text>
+    <rect x="750" y="62" width="220" height="54" rx="8" fill="#f0f9ff" stroke="#7dd3fc"/>
+    <text x="860" y="85" text-anchor="middle" class="h">RevisionRepository</text>
+    <text x="860" y="103" text-anchor="middle" class="s">spring-data-envers (exige @Audited)</text>
+  </g>
+  <path d="M140 116 L330 158" stroke="#0284c7" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+  <path d="M380 116 L430 158" stroke="#0284c7" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+  <path d="M620 116 L570 158" stroke="#0284c7" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+  <path d="M860 116 L670 158" stroke="#0284c7" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+
+  <!-- Linha 2: Repository -->
+  <rect x="200" y="160" width="600" height="150" rx="10" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="2"/>
+  <text x="500" y="184" text-anchor="middle" class="h">Repository&lt;T, ID, N&gt;</text>
+  <text x="500" y="202" text-anchor="middle" class="s">archbase-domain-driven-design-spec · br.com.archbase.ddd.domain.contracts</text>
+  <text x="224" y="228" class="code">matching · howMany · containsAny (ArchbaseSpecification)</text>
+  <text x="240" y="245" class="b">→ traduzidos para Criteria JPA pelo TradutorPadrao (só atributo direto)</text>
+  <text x="224" y="268" class="code">findAll(String filter, Pageable)</text>
+  <text x="240" y="285" class="b">→ JSON {"search", "fields"} (sem as listas do RSQL) ou RSQL</text>
+  <text x="224" y="302" class="code">save(T...) · findAll(Predicate...) · findAll(OrderSpecifier...)</text>
+
+  <path d="M380 310 L290 358" stroke="#0284c7" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+  <path d="M620 310 L710 358" stroke="#0284c7" stroke-width="1.5" fill="none" marker-end="url(#arr)"/>
+
+  <!-- Linha 3 -->
+  <rect x="50" y="360" width="440" height="150" rx="10" fill="#ffffff" stroke="#0EA5E9" stroke-width="2"/>
+  <text x="270" y="384" text-anchor="middle" class="h">ArchbaseCommonJpaRepository&lt;T, ID, N&gt;</text>
+  <text x="270" y="401" text-anchor="middle" class="s">archbase-domain-driven-design · entidades JPA (id String)</text>
+  <text x="72" y="426" class="code">+ JpaSpecificationExecutor&lt;T&gt; (RSQL, Specification)</text>
+  <text x="72" y="446" class="code">query · update · deleteWhere (QueryDSL)</text>
+  <text x="72" y="466" class="code">jpaSqlQuery · jpaSqlSubQuery · executeStoredProcedure</text>
+  <text x="72" y="486" class="code">findOne / findAll com JPQLQuery ou FactoryExpression</text>
+  <text x="72" y="502" class="s">É a que você estende no dia a dia.</text>
+
+  <rect x="510" y="360" width="440" height="150" rx="10" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="730" y="384" text-anchor="middle" class="h">ArchbaseJpaRepository&lt;T, ID, N&gt;</text>
+  <text x="730" y="401" text-anchor="middle" class="s">archbase-domain-driven-design · agregados com id tipado</text>
+  <text x="532" y="426" class="b">Mesma API da interface ao lado, com tipos mais estritos:</text>
+  <text x="532" y="448" class="code">T extends AggregateRoot&lt;T, ID&gt;</text>
+  <text x="532" y="468" class="code">ID extends Identifier</text>
+  <text x="532" y="490" class="s">N = tipo numérico da revisão do Envers (Long, Integer...)</text>
+
+  <!-- Linha 4 -->
+  <rect x="50" y="560" width="440" height="80" rx="10" fill="#0EA5E9" stroke="#0284c7"/>
+  <text x="270" y="586" text-anchor="middle" class="h" style="fill:#ffffff">CommonArchbaseJpaRepository&lt;T, ID, N&gt;</text>
+  <text x="270" y="606" text-anchor="middle" class="b" style="fill:#ffffff">classe de implementação · extends SimpleJpaRepository</text>
+  <text x="270" y="624" text-anchor="middle" class="b" style="fill:#ffffff">repositoryBaseClass registrado pelo archbase-starter-core</text>
+  <path d="M270 560 L270 512" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="5 4" fill="none" marker-end="url(#arr)"/>
+  <text x="280" y="540" class="s">implementa</text>
+
+  <rect x="510" y="560" width="440" height="80" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="730" y="586" text-anchor="middle" class="h">Sua interface</text>
+  <text x="730" y="606" text-anchor="middle" class="code">PedidoRepository extends</text>
+  <text x="730" y="624" text-anchor="middle" class="code">ArchbaseCommonJpaRepository&lt;Pedido, String, Long&gt;</text>
+  <path d="M560 560 L440 512" stroke="#f59e0b" stroke-width="1.5" fill="none" marker-end="url(#arrA)"/>
+
+  <!-- Aviso -->
+  <rect x="50" y="660" width="900" height="44" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="500" y="679" text-anchor="middle" class="warn">ArchbaseHypersistenceRepository (persist, update) não tem implementação ligada ao CommonArchbaseJpaRepository:</text>
+  <text x="500" y="696" text-anchor="middle" class="warn">não a acrescente à sua interface. Para inserir sem o SELECT do save(), use EntityManager.persist.</text>
+</svg>

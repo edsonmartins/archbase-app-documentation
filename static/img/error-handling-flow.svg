@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 960 760" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="seta" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/>
+    </marker>
+    <marker id="setaAmbar" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#f59e0b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="760" rx="16" fill="#ffffff"/>
+  <text x="480" y="38" text-anchor="middle" font-size="18" font-weight="700" fill="#1a1a1a">Como uma exceção vira resposta (archbase-error-handling)</text>
+
+  <!-- A -->
+  <rect x="300" y="60" width="360" height="54" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="480" y="83" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a1a">Exceção em método de @RestController</text>
+  <text x="480" y="102" text-anchor="middle" font-size="10" fill="#555">@Controller, filtros e Spring Security não passam aqui</text>
+  <line x1="480" y1="114" x2="480" y2="138" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+
+  <!-- B -->
+  <rect x="280" y="140" width="400" height="54" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="480" y="163" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a1a">ErrorHandlingControllerAdvice</text>
+  <text x="480" y="182" text-anchor="middle" font-size="11" fill="#333">um único @ExceptionHandler, para Throwable</text>
+  <line x1="480" y1="194" x2="480" y2="218" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+
+  <!-- C -->
+  <rect x="280" y="220" width="400" height="54" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="480" y="243" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a1a">Algum ArchbaseApiExceptionHandler aceita?</text>
+  <text x="480" y="262" text-anchor="middle" font-size="11" fill="#333">percorre em ordem (@Order); usa o primeiro canHandle() = true</text>
+
+  <path d="M280 247 H240 V308" fill="none" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <text x="232" y="240" text-anchor="end" font-size="11" font-weight="600" fill="#0284c7">sim</text>
+  <path d="M680 247 H720 V308" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#setaAmbar)"/>
+  <text x="728" y="240" font-size="11" font-weight="600" fill="#b45309">nenhum aceitou</text>
+
+  <!-- D: handlers -->
+  <rect x="20" y="310" width="440" height="236" rx="8" fill="#f0f9ff" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="240" y="332" text-anchor="middle" font-size="12" font-weight="700" fill="#1a1a1a">Handlers do módulo</text>
+  <text x="240" y="348" text-anchor="middle" font-size="10" fill="#555">não têm @Order: um handler seu com @Order é consultado antes</text>
+
+  <text x="36" y="374" font-size="11" font-weight="600" fill="#1a1a1a">TypeMismatchArchbaseApiExceptionHandler</text>
+  <text x="36" y="389" font-size="10" fill="#333">TypeMismatchException e subclasses → 400</text>
+  <text x="36" y="410" font-size="11" font-weight="600" fill="#1a1a1a">SpringValidationArchbaseApiExceptionHandler</text>
+  <text x="36" y="425" font-size="10" fill="#333">MethodArgumentNotValid, HttpMessageNotReadable → 400</text>
+  <text x="36" y="446" font-size="11" font-weight="600" fill="#1a1a1a">BeanValidationArchbaseApiExceptionHandler</text>
+  <text x="36" y="461" font-size="10" fill="#333">ConstraintViolationException, também como causa (10 níveis) → 400</text>
+  <text x="36" y="482" font-size="11" font-weight="600" fill="#1a1a1a">SpringSecurityArchbaseApiExceptionHandler</text>
+  <text x="36" y="497" font-size="10" fill="#333">AccessDenied (e @HasPermission) → 403 · sem credencial → 401</text>
+  <text x="36" y="518" font-size="11" font-weight="600" fill="#1a1a1a">ObjectOptimisticLockingFailureArchbaseApiExceptionHandler</text>
+  <text x="36" y="533" font-size="10" fill="#333">ObjectOptimisticLockingFailureException → 409</text>
+
+  <!-- E: fallback -->
+  <rect x="500" y="310" width="440" height="236" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="720" y="332" text-anchor="middle" font-size="12" font-weight="700" fill="#1a1a1a">SimpleFallbackApiExceptionHandler</text>
+  <text x="720" y="348" text-anchor="middle" font-size="10" fill="#555">troque declarando outro FallbackApiExceptionHandler</text>
+  <text x="516" y="374" font-size="11" font-weight="600" fill="#1a1a1a">Status, nesta ordem:</text>
+  <text x="516" y="392" font-size="11" fill="#333">1. o que a exceção traz: ErrorResponse do Spring</text>
+  <text x="530" y="407" font-size="11" fill="#333">ou ArchbaseRuntimeException.getStatusCode()</text>
+  <text x="516" y="425" font-size="11" fill="#333">2. @ResponseStatus da classe ou de uma superclasse</text>
+  <text x="516" y="443" font-size="11" fill="#333">3. senão, 500</text>
+  <text x="516" y="467" font-size="11" fill="#333">code: @ArchbaseResponseErrorCode ou nome da classe</text>
+  <text x="516" y="485" font-size="11" fill="#333">extras: @ArchbaseResponseErrorProperty</text>
+  <text x="516" y="509" font-size="11" fill="#dc2626">hide-server-error-messages=true: a mensagem</text>
+  <text x="516" y="524" font-size="11" fill="#dc2626">de um 5xx vira "Erro interno do servidor"</text>
+
+  <line x1="240" y1="546" x2="240" y2="578" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+  <line x1="720" y1="546" x2="720" y2="578" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#setaAmbar)"/>
+
+  <!-- F: log -->
+  <rect x="150" y="580" width="660" height="64" rx="8" fill="#e0f2fe" stroke="#0EA5E9" stroke-width="1.5"/>
+  <text x="480" y="603" text-anchor="middle" font-size="12" font-weight="700" fill="#1a1a1a">Log (archbase.error.handling.exception-logging)</text>
+  <text x="480" y="622" text-anchor="middle" font-size="11" fill="#333">5xx: ERROR, com a pilha só em WITH_STACKTRACE · 4xx: WARN, pilha em DEBUG</text>
+  <text x="480" y="637" text-anchor="middle" font-size="11" fill="#333">NO_LOGGING: nada</text>
+  <line x1="480" y1="644" x2="480" y2="672" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seta)"/>
+
+  <!-- G: response -->
+  <rect x="230" y="674" width="500" height="60" rx="8" fill="#0EA5E9" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="480" y="698" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">ResponseEntity com status + ArchbaseApiErrorResponse</text>
+  <text x="480" y="718" text-anchor="middle" font-size="11" fill="#ffffff">JSON: code, message, fieldErrors, globalErrors, propriedades extras</text>
+</svg>

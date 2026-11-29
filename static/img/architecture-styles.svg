@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0284c7"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+</defs>
+<rect x="0" y="0" width="960" height="600" rx="16" fill="#ffffff"/>
+<text x="480" y="36" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">Estilos de archbase-architecture e o que ArchbaseArchitectureStyleRules verifica</text>
+<text x="124.5" y="74" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">Camadas</text>
+<text x="124.5" y="93" text-anchor="middle" font-size="11" font-weight="600" fill="#0284c7">LAYERED / LAYERED_STRICT</text>
+<text x="124.5" y="109" text-anchor="middle" font-size="10" fill="#555">br.com.archbase.layered</text>
+<text x="361.5" y="74" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">Onion clássica</text>
+<text x="361.5" y="93" text-anchor="middle" font-size="11" font-weight="600" fill="#0284c7">ONION_CLASSICAL</text>
+<text x="361.5" y="109" text-anchor="middle" font-size="10" fill="#555">br.com.archbase.onion.classical</text>
+<text x="598.5" y="74" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">Onion simplificada</text>
+<text x="598.5" y="93" text-anchor="middle" font-size="11" font-weight="600" fill="#0284c7">ONION_SIMPLIFIED</text>
+<text x="598.5" y="109" text-anchor="middle" font-size="10" fill="#555">br.com.archbase.onion.simplified</text>
+<text x="835.5" y="74" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">Hexagonal</text>
+<text x="835.5" y="93" text-anchor="middle" font-size="11" font-weight="600" fill="#0284c7">HEXAGONAL</text>
+<text x="835.5" y="109" text-anchor="middle" font-size="10" fill="#555">br.com.archbase.hexagonal</text>
+<rect x="40" y="130" width="169" height="48" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.2"/>
+<text x="124.5" y="159" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">@InterfaceLayer</text>
+<line x1="124.5" y1="180" x2="124.5" y2="210" stroke="#0284c7" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="40" y="212" width="169" height="48" rx="8" fill="#bae6fd" stroke="#0284c7" stroke-width="1.2"/>
+<text x="124.5" y="241" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">@ApplicationLayer</text>
+<line x1="124.5" y1="262" x2="124.5" y2="292" stroke="#0284c7" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="40" y="294" width="169" height="48" rx="8" fill="#7dd3fc" stroke="#0284c7" stroke-width="1.2"/>
+<text x="124.5" y="323" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">@DomainLayer</text>
+<line x1="124.5" y1="344" x2="124.5" y2="374" stroke="#0284c7" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="40" y="376" width="169" height="48" rx="8" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2"/>
+<text x="124.5" y="405" text-anchor="middle" font-size="12" font-weight="600" fill="#1a1a1a">@InfrastructureLayer</text>
+<path d="M209,154 C233,154 233,318 209,318" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#a)"/>
+<text x="124.5" y="470" text-anchor="middle" font-size="11" fill="#333">Depende de si ou de camada abaixo.</text>
+<text x="124.5" y="486" text-anchor="middle" font-size="11" fill="#333"><tspan fill="#b45309" font-weight="600">Tracejado:</tspan> pular camada só</text>
+<text x="124.5" y="502" text-anchor="middle" font-size="11" fill="#333">vale em LAYERED; LAYERED_STRICT</text>
+<text x="124.5" y="518" text-anchor="middle" font-size="11" fill="#333">aceita só a imediatamente abaixo.</text>
+<rect x="257" y="130" width="209" height="320" rx="14" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.2"/>
+<text x="361.5" y="154" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1a1a1a">@InfrastructureRing</text>
+<rect x="270" y="170" width="183" height="240" rx="14" fill="#bae6fd" stroke="#0284c7" stroke-width="1.2"/>
+<text x="361.5" y="194" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1a1a1a">@ApplicationServiceRing</text>
+<rect x="283" y="210" width="157" height="160" rx="14" fill="#7dd3fc" stroke="#0284c7" stroke-width="1.2"/>
+<text x="361.5" y="234" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1a1a1a">@DomainServiceRing</text>
+<rect x="296" y="250" width="131" height="80" rx="14" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2"/>
+<text x="361.5" y="274" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1a1a1a">@DomainModelRing</text>
+<text x="361.5" y="470" text-anchor="middle" font-size="11" fill="#333">Anel interno não depende</text>
+<text x="361.5" y="486" text-anchor="middle" font-size="11" fill="#333">de anel externo; de fora</text>
+<text x="361.5" y="502" text-anchor="middle" font-size="11" fill="#333">para dentro é permitido.</text>
+<rect x="494" y="130" width="209" height="320" rx="14" fill="#bae6fd" stroke="#0284c7" stroke-width="1.2"/>
+<text x="598.5" y="154" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1a1a1a">@InfrastructureRing</text>
+<rect x="507" y="170" width="183" height="240" rx="14" fill="#7dd3fc" stroke="#0284c7" stroke-width="1.2"/>
+<text x="598.5" y="194" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1a1a1a">@ApplicationRing</text>
+<rect x="520" y="210" width="157" height="160" rx="14" fill="#38bdf8" stroke="#0284c7" stroke-width="1.2"/>
+<text x="598.5" y="234" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1a1a1a">@DomainRing</text>
+<text x="598.5" y="470" text-anchor="middle" font-size="11" fill="#333">Anel interno não depende</text>
+<text x="598.5" y="486" text-anchor="middle" font-size="11" fill="#333">de anel externo; de fora</text>
+<text x="598.5" y="502" text-anchor="middle" font-size="11" fill="#333">para dentro é permitido.</text>
+<line x1="263" y1="300" x2="331.5" y2="300" stroke="#0284c7" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="460" y1="300" x2="391.5" y2="300" stroke="#0284c7" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="500" y1="300" x2="568.5" y2="300" stroke="#0284c7" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="697" y1="300" x2="628.5" y2="300" stroke="#0284c7" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="773" y="200" width="125" height="130" rx="10" fill="#bae6fd" stroke="#0284c7" stroke-width="1.2"/>
+<text x="835.5" y="222" text-anchor="middle" font-size="12" font-weight="700" fill="#1a1a1a">@Application</text>
+<rect x="787" y="232" width="97" height="24" rx="5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="835.5" y="248" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a1a">@Port</text>
+<rect x="787" y="262" width="97" height="24" rx="5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="835.5" y="278" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a1a">@PrimaryPort</text>
+<rect x="787" y="292" width="97" height="24" rx="5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+<text x="835.5" y="308" text-anchor="middle" font-size="11" font-weight="600" fill="#1a1a1a">@SecondaryPort</text>
+<rect x="731" y="130" width="98.5" height="46" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.2"/>
+<text x="780.25" y="150" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1a1a1a">@Primary</text>
+<text x="780.25" y="165" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1a1a1a">Adapter</text>
+<rect x="841.5" y="130" width="98.5" height="46" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.2"/>
+<text x="890.75" y="150" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1a1a1a">@Secondary</text>
+<text x="890.75" y="165" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1a1a1a">Adapter</text>
+<line x1="781" y1="178" x2="801" y2="198" stroke="#0284c7" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="890" y1="178" x2="870" y2="198" stroke="#0284c7" stroke-width="1.6" marker-end="url(#a)"/>
+<line x1="827.5" y1="153" x2="843.5" y2="153" stroke="#dc2626" stroke-width="1.6"/>
+<circle cx="835.5" cy="153" r="8" fill="#ffffff" stroke="#dc2626" stroke-width="1.4"/>
+<text x="835.5" y="157.5" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">✕</text>
+<line x1="835.5" y1="334" x2="835.5" y2="372" stroke="#dc2626" stroke-width="1.6" marker-end="url(#r)"/>
+<rect x="771" y="376" width="129" height="30" rx="6" fill="#fee2e2" stroke="#dc2626" stroke-width="1"/>
+<text x="835.5" y="395" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">✕ núcleo → adaptador</text>
+<text x="835.5" y="470" text-anchor="middle" font-size="11" fill="#333">Aplicação e portas não dependem</text>
+<text x="835.5" y="486" text-anchor="middle" font-size="11" fill="#333">de adaptadores; primário e</text>
+<text x="835.5" y="502" text-anchor="middle" font-size="11" fill="#333">secundário não se dependem.</text>
+<text x="835.5" y="518" text-anchor="middle" font-size="11" fill="#333">@Adapter genérico fica isento.</text>
+<rect x="20" y="544" width="920" height="40" rx="8" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1"/>
+<text x="480" y="560" text-anchor="middle" font-size="11.5" fill="#333">O tipo vale pela anotação mais próxima: o próprio tipo, depois o pacote (package-info.java) e os pacotes pais.</text>
+<text x="480" y="576" text-anchor="middle" font-size="11.5" fill="#333"><tspan font-weight="600" fill="#b45309">Tipo sem anotação na cadeia é ignorado</tspan>: ligar a regra num projeto sem anotações não acusa nada.</text>
+</svg>

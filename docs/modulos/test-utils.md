@@ -5,7 +5,9 @@ sidebar_position: 8
 
 # archbase-test-utils
 
-O módulo **archbase-test-utils** fornece utilitários para facilitar os testes de aplicações que usam o Archbase Framework.
+Utilitários para testes: um construtor de entidades por reflexão (`EntityBuilder`), um registro de fixtures
+(`EntityFixture`), uma anotação de usuário autenticado simulado (`@WithMockArchbaseUser`) e uma anotação composta de
+teste de integração (`@ArchbaseTest`). Não tem auto-configuração: são classes e anotações usadas direto nos testes.
 
 ## Instalação
 
@@ -13,293 +15,181 @@ O módulo **archbase-test-utils** fornece utilitários para facilitar os testes 
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-test-utils</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
+    <scope>test</scope>
+</dependency>
+```
+
+Não há BOM do Archbase: declare a versão explícita e use a mesma em todos os módulos Archbase.
+
+Todas as dependências do módulo são de escopo `compile`, por isso o `<scope>test</scope>` acima:
+
+| Dependência | Observação |
+|---|---|
+| `spring-boot-starter-test` | Sem `junit-vintage-engine` |
+| `spring-security-test` | Base de `@WithMockArchbaseUser` |
+| `archbase-domain-driven-design-spec` | |
+| `lombok`, `jakarta.persistence-api` | |
+| `archbase-multitenancy`, `archbase-security` | `optional`: não chegam ao projeto, e nenhuma classe do módulo as usa |
+
+O módulo **não** traz banco de dados. Desde a 3.5.0 o H2 não chega mais à aplicação por nenhum módulo do Archbase
+(antes vinha em escopo `compile` pelo `archbase-validation`). Se os testes usam H2, declare-o:
+
+```xml
+<dependency>
+    <groupId>com.h2database</groupId>
+    <artifactId>h2</artifactId>
     <scope>test</scope>
 </dependency>
 ```
 
 ## @ArchbaseTest
 
-Anotação composta que configura um contexto de teste completo:
+Combina `@SpringBootTest` e `@ActiveProfiles("test")`, com os aliases `classes`, `properties`, `value` e `profiles`.
+O perfil padrão é `test`; `value` e `profiles` são o mesmo atributo.
 
 ```java
-@ArchbaseTest
-class MeuTest {
+import br.com.archbase.test.ArchbaseTest;
+
+@ArchbaseTest(classes = MinhaAplicacao.class, properties = "archbase.security.schema.mode=off")
+class ClienteRepositoryTest {
 
     @Autowired
-    private TestEntityManager entityManager;
+    ClienteRepository clienteRepository;
 
     @Test
-    void deveFuncionar() {
-        // Teste aqui
-    }
+    void salva() { ... }
+}
+
+@ArchbaseTest(value = "integracao", classes = MinhaAplicacao.class)
+class ClienteIntegracaoTest {
 }
 ```
 
-**Equivalente a:**
-```java
-@SpringBootTest
-@TestPropertySource(locations = "classpath:application-test.yml")
-@Transactional
-```
+Não acrescenta `@Transactional`, `@AutoConfigureMockMvc` nem banco: use as anotações do Spring junto quando precisar.
+As propriedades obrigatórias da aplicação (por exemplo `archbase.security.jwt.*`, se `archbase-security` estiver no
+classpath) continuam obrigatórias no teste — ponha-as no `application-test.properties` ou em `properties`.
+
+Até a 3.5.0 a anotação não podia ser usada: `value` e `profiles` tinham padrões diferentes (`{}` e `"test"`) e o
+Spring recusava a anotação (`AnnotationConfigurationException: Misconfigured aliases`).
 
 ## EntityBuilder
 
-Builder genérico para criar entidades de teste:
+Cria a instância pelo construtor sem argumentos e atribui campos por reflexão (procura o campo na classe e nas
+superclasses, ignorando visibilidade). Campo inexistente lança `EntityBuilder.EntityBuilderException`.
 
 ```java
-@Test
-void deveCriarCliente() {
-    Cliente cliente = EntityBuilder.builder(Cliente.class)
-        .set("nome", "João Silva")
-        .set("email", "joao@email.com")
-        .set("telefone", "(11) 99999-9999")
+import br.com.archbase.test.builder.EntityBuilder;
+
+Cliente cliente = EntityBuilder.of(Cliente.class)
+        .set("nome", "Maria")
+        .set("ativo", true)
+        .with(c -> c.adicionarTelefone("11 99999-0000"))   // roda depois dos set(...)
         .build();
 
-    assertThat(cliente.getNome()).isEqualTo("João Silva");
-}
+// Sem construtor sem argumentos: informe a fábrica
+Cliente outro = EntityBuilder.of(Cliente.class)
+        .set("nome", "João")
+        .build(() -> new Cliente("COD-1"));
 ```
 
-### Builder com Objetos Relacionados
+`EntityBuilder.withDefaults(Classe.class)` pré-preenche `id`, `code` (`"DEFAULT-<timestamp>"`), `version` (`0L`) e
+`active` (`true`), cada um só quando o campo existe e é do tipo certo. O `id` é um UUID novo: como texto se o campo for
+`String` (o caso de `PersistenceEntityBase`), como `java.util.UUID` se for desse tipo. Até a 3.5.0 o `id` era sempre
+`UUID`, e `build()` falhava em toda entidade com id `String`.
 
 ```java
-@Test
-void deveCriarPedidoComItens() {
-    Cliente cliente = EntityBuilder.builder(Cliente.class)
-        .set("nome", "Maria Santos")
+Produto produto = EntityBuilder.withDefaults(Produto.class)
+        .set("nome", "Produto Teste")
         .build();
-
-    Pedido pedido = EntityBuilder.builder(Pedido.class)
-        .set("cliente", cliente)
-        .set("status", StatusPedido.CRIADO)
-        .build();
-
-    assertThat(pedido.getCliente().getNome()).isEqualTo("Maria Santos");
-}
 ```
+
+Como a atribuição é por reflexão, o builder não passa pelas regras do construtor ou dos métodos de negócio: serve
+para montar estado de teste, não para validar invariantes.
 
 ## EntityFixture
 
-Registro de factories para entidades:
+Registro estático (um `HashMap` global, não sincronizado) de fábricas por nome. Não é bean do Spring.
 
 ```java
-@Configuration
-public class TestFixturesConfig {
+import br.com.archbase.test.fixture.EntityFixture;
 
-    @Bean
-    public EntityFixture entityFixture() {
-        EntityFixture fixture = new EntityFixture();
+EntityFixture.register("cliente-valido", () -> EntityBuilder.of(Cliente.class)
+        .set("nome", "Cliente Teste")
+        .build());
 
-        fixture.register(Cliente.class, () -> {
-            Cliente cliente = new Cliente();
-            cliente.setNome("Cliente Teste");
-            cliente.setEmail("teste@email.com");
-            return cliente;
-        });
-
-        fixture.register(Produto.class, () -> {
-            Produto produto = new Produto();
-            produto.setNome("Produto Teste");
-            produto.setPreco(100.0);
-            produto.setEstoque(10);
-            return produto;
-        });
-
-        return fixture;
-    }
-}
+Cliente c = EntityFixture.create("cliente-valido");   // nova instância a cada chamada
 ```
 
-### Usando Fixtures
-
-```java
-@SpringBootTest
-class ComFixtureTest {
-
-    @Autowired
-    private EntityFixture fixture;
-
-    @Test
-    void deveUsarFixture() {
-        Cliente cliente = fixture.create(Cliente.class);
-        Produto produto = fixture.create(Produto.class);
-
-        assertThat(cliente.getNome()).isEqualTo("Cliente Teste");
-        assertThat(produto.getPreco()).isEqualTo(100.0);
-    }
-
-    @Test
-    void deveCriarListaDeFixtures() {
-        List<Produto> produtos = fixture.create(Produto.class, 5);
-        assertThat(produtos).hasSize(5);
-    }
-}
-```
+Também há `unregister(nome)`, `clear()` e `isRegistered(nome)`. Nome não registrado lança
+`IllegalArgumentException`. O registro sobrevive entre classes de teste da mesma JVM; chame `clear()` em
+`@AfterEach`/`@AfterAll` se isso importar, e evite registrar fixtures em testes que rodam em paralelo.
 
 ## @WithMockArchbaseUser
 
-Mock de usuário autenticado para testes de segurança:
+Anotação de `spring-security-test` (`@WithSecurityContext`) para método ou classe. Monta um
+`UsernamePasswordAuthenticationToken` com:
+
+- principal `WithMockArchbaseUserFactory.ArchbaseTestPrincipal(username, tenantId, companyId, projectId)`;
+- credencial `password`;
+- uma autoridade por item de `roles`, com o prefixo `ROLE_` acrescentado quando falta.
+
+| Atributo | Padrão |
+|---|---|
+| `username` | `test@example.com` |
+| `password` | `password` |
+| `roles` | `{"USER"}` |
+| `tenantId` | `test-tenant` |
+| `companyId` | `""` |
+| `projectId` | `""` |
 
 ```java
-@SpringBootTest
-@WithMockArchbaseUser(
-    userId = "123e4567-e89b-12d3-a456-426614174000",
-    username = "testuser",
-    permissions = {"VIEW:PEDIDO", "CREATE:PEDIDO"}
-)
-class ComSegurancaTest {
-
-    @Autowired
-    private MockMvc mockMvc;
-
-    @Test
-    void deveAcessarRecursoProtegido() throws Exception {
-        mockMvc.perform(get("/api/pedidos"))
-            .andExpect(status().isOk());
-    }
-}
-```
-
-### Vários Usuários
-
-```java
-@Test
-@WithMockArchbaseUser(
-    username = "admin",
-    permissions = {"ADMIN:SYSTEM"}
-)
-void adminDeveTerAcesso() {
-    // Test como admin
-}
+import br.com.archbase.test.security.WithMockArchbaseUser;
 
 @Test
-@WithMockArchbaseUser(
-    username = "user",
-    permissions = {"VIEW:PEDIDO"}
-})
-void usuarioNaoDeveTerAcesso() {
-    // Test como usuário comum
+@WithMockArchbaseUser(username = "admin@acme.com", roles = {"ADMIN"})
+void listaClientes() {
+    // SecurityContextHolder tem um usuário autenticado com ROLE_ADMIN
 }
 ```
 
-## ArchbaseTenantContext Mock
+O principal implementa `java.security.Principal`, então `authentication.getName()` devolve o `username` (até a 3.5.0
+devolvia o `toString()` do record).
 
-Mock de contexto multi-tenant:
+:::warning O que a anotação não faz
+- **Não preenche `ArchbaseTenantContext`**: `tenantId`, `companyId` e `projectId` ficam só dentro do principal. Defina
+  o tenant à parte (ver abaixo).
+- **O principal não é o `UserEntity` do `archbase-security`.** Tudo que exige esse tipo trata o usuário como ausente:
+  `ArchbaseCurrentUser.of(...)` devolve vazio e a avaliação de `@HasPermission` **nega** o acesso. Serve para
+  `@PreAuthorize("hasRole(...)")` e código que só olha as autoridades.
+- Não há atributo de permissões (`permissions`, `userId`): as permissões do Archbase vêm do banco. Para testar
+  `@HasPermission`, autentique um usuário real — ver [Guia de testes](/docs/guias/testing#testando-segurança).
+:::
+
+## Tenant nos testes
+
+O módulo não tem utilitário de tenant. Use `ArchbaseTenantContext` (de `archbase-domain-driven-design-spec`)
+diretamente e limpe no fim:
 
 ```java
-@SpringBootTest
-class MultiTenantTest {
+import br.com.archbase.ddd.context.ArchbaseTenantContext;
 
-    @Test
-    void deveIsolarPorTenant() {
-        // Define tenant para o teste
-        ArchbaseTenantContext.setTenantId("tenant-test");
+@BeforeEach
+void tenant() {
+    ArchbaseTenantContext.setTenantId("tenant-teste");
+}
 
-        Cliente cliente = new Cliente("João");
-        clienteRepository.save(cliente);
-
-        // Limpa após o teste
-        ArchbaseTenantContext.clear();
-    }
+@AfterEach
+void limpar() {
+    ArchbaseTenantContext.clear();
 }
 ```
 
-## Métodos Utilitários
+Com Hibernate, o tenant vale ao **abrir a sessão**: definir o tenant dentro de um método já `@Transactional` (ou com
+open-in-view ligado) não troca o tenant da sessão aberta. Defina-o antes de entrar na transação. Em requisições via
+`MockMvc`, o tenant vem do token ou do cabeçalho `X-TENANT-ID`.
 
-### ArchbaseTestUtils
+## Próximos passos
 
-```java
-class TestUtilsTest {
-
-    @Test
-    void deveCriarEntidade() {
-        Cliente cliente = ArchbaseTestUtils.createEntity(Cliente.class);
-        assertThat(cliente).isNotNull();
-    }
-
-    @Test
-    void deveCriarLista() {
-        List<Cliente> clientes = ArchbaseTestUtils.createList(Cliente.class, 10);
-        assertThat(clientes).hasSize(10);
-    }
-
-    @Test
-    void deveGerarUUID() {
-        UUID uuid = ArchbaseTestUtils.randomUUID();
-        assertThat(uuid).isNotNull();
-    }
-}
-```
-
-## Testes de Integração
-
-```java
-@ArchbaseTest
-class PedidoIntegrationTest {
-
-    @Autowired
-    private PedidoRepository pedidoRepository;
-
-    @Autowired
-    private PedidoService pedidoService;
-
-    @Test
-    @Transactional
-    void deveCriarPedido() {
-        // Given
-        Cliente cliente = EntityBuilder.builder(Cliente.class)
-            .set("nome", "Cliente Teste")
-            .build();
-
-        // When
-        Pedido pedido = pedidoService.criar(cliente.getId(), itens);
-
-        // Then
-        assertThat(pedido.getId()).isNotNull();
-        assertThat(pedido.getStatus()).isEqualTo(StatusPedido.CRIADO);
-    }
-}
-```
-
-## Asserts Customizados
-
-```java
-class PedidoAssert {
-
-    public static PedidoAssert assertThat(Pedido actual) {
-        return new PedidoAssert(actual);
-    }
-
-    public PedidoAssert temStatus(StatusPedido esperado) {
-        if (!actual.getStatus().equals(esperado)) {
-            failWithMessage("Esperado status %s, mas foi %s", esperado, actual.getStatus());
-        }
-        return this;
-    }
-
-    public PedidoAssert temItens(int quantidade) {
-        if (actual.getItens().size() != quantidade) {
-            failWithMessage("Esperado %s itens, mas foram %s", quantidade, actual.getItens().size());
-        }
-        return this;
-    }
-}
-```
-
-**Usando o assert customizado:**
-
-```java
-@Test
-void pedidoDeveTerItens() {
-    Pedido pedido = criarPedidoComItens(3);
-
-    PedidoAssert.assertThat(pedido)
-        .temStatus(StatusPedido.CRIADO)
-        .temItens(3);
-}
-```
-
-## Próximos Passos
-
-- [Guias: Testing](/docs/guias/testing) - Estratégias de teste
-- [JUnit 5 Docs](https://junit.org/junit5/docs/current/user-guide/) - Documentação JUnit
+- [Guias: Testes](/docs/guias/testing) — estratégias por camada
+- [archbase-architecture-rules](/docs/modulos/architecture-rules) — regras de arquitetura em teste

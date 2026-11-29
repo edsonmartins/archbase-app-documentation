@@ -5,7 +5,16 @@ sidebar_position: 9
 
 # archbase-logging
 
-Módulo para **logging estruturado** com suporte a correlation ID e MDC (Mapped Diagnostic Context).
+Duas peças:
+
+- `CorrelationIdFilter`, um filtro servlet que põe um correlation id por requisição HTTP no MDC do SLF4J e o devolve
+  num cabeçalho da resposta;
+- `StructuredLogger`, utilitário **estático** que põe pares chave-valor no MDC durante uma chamada de log.
+
+O módulo **não configura formato de saída**. Para os campos aparecerem no log, o padrão do Logback/Log4j2 da
+aplicação precisa incluí-los (`%X{correlationId}`) ou usar um encoder que exporte o MDC. Também não há log de
+requisição/resposta HTTP, markers, métricas nem propagação por mensageria. Para registrar chamadas de controller,
+veja [archbase-resource-logger](/docs/modulos/resource-logger).
 
 ## Instalação
 
@@ -13,227 +22,123 @@ Módulo para **logging estruturado** com suporte a correlation ID e MDC (Mapped 
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-logging</artifactId>
-    <version>${archbase.version}</version>
+    <version>3.5.0</version>
 </dependency>
 ```
 
-## Configuração
+Também chega pelo `archbase-starter-messaging`. **Não** vem no `archbase-starter-core`.
 
-```yaml
-archbase:
-  logging:
-    enabled: true
-    structured: true
-    correlation:
-      header-name: X-Correlation-Id
-      mdc-key: correlationId
-    level:
-      default: INFO
-      packages:
-        com.minhaempresa: DEBUG
-        br.com.archbase: INFO
+## Auto-configuração
+
+`ArchbaseLoggingAutoConfiguration`, registrada em `AutoConfiguration.imports`. **Desligada por padrão**: precisa de
+`archbase.logging.enabled=true`.
+
+| Condição | O que registra |
+|---|---|
+| `archbase.logging.enabled=true` | `ArchbaseLoggingProperties` |
+| o acima, aplicação web, `jakarta.servlet.Filter` no classpath e `archbase.logging.correlation-id-filter-enabled` (padrão `true`) | `FilterRegistrationBean<CorrelationIdFilter>` em `/*`, ordem `Ordered.HIGHEST_PRECEDENCE`, nome `CorrelationIdFilter` |
+
+| Propriedade | Padrão | Efeito |
+|---|---|---|
+| `archbase.logging.enabled` | `false` | Liga a auto-configuração |
+| `archbase.logging.correlation-id-filter-enabled` | `true` | Registra o filtro |
+| `archbase.logging.correlation-header` | `X-Correlation-ID` | Cabeçalho lido **primeiro no pedido** e onde o id é devolvido na resposta |
+
+```properties
+archbase.logging.enabled=true
+archbase.logging.correlation-header=X-Request-ID
+```
+
+`ArchbaseLoggingProperties` declara ainda `http-logging-enabled`, `application-name` e `http-logging.*`
+(`log-request-body`, `log-response-body`, `max-payload-size`, `obscured-headers`, `ignored-uris`). **Nenhuma delas
+tem efeito**: não há código que as leia.
+
+## CorrelationIdFilter
+
+Para cada requisição:
+
+1. procura o id no cabeçalho configurado e depois em `X-Correlation-ID`, `Correlation-ID`, `x-request-id` e
+   `x-vcap-request-id`, nessa ordem; usa o primeiro não vazio;
+2. sem nenhum, gera um UUID sem hífens (`StructuredLogger.generateCorrelationId()`);
+3. põe o valor no MDC com a chave `correlationId` e no cabeçalho de resposta configurado;
+4. remove `correlationId` do MDC ao fim da requisição.
+
+O valor recebido do cliente é usado como veio, sem validação de tamanho ou formato.
+
+O filtro não age em health checks: caminhos com um **segmento** `health`, `readiness` ou `liveness`
+(`/actuator/health`, `/actuator/health/liveness`, `/readiness`). `/api/healthcare` é filtrado normalmente.
+
+Fora da auto-configuração, o filtro pode ser instanciado à mão: `new CorrelationIdFilter()` ou
+`new CorrelationIdFilter("X-Meu-Header")`.
+
+:::note Mudanças na 3.5.0
+Antes, o cabeçalho configurado só valia na resposta (o pedido era lido só pela lista fixa), e o filtro pulava
+qualquer caminho que **contivesse** `/health`, `/readiness` ou `/liveness`.
+:::
+
+### Exibindo o id no log
+
+```xml
+<!-- logback-spring.xml -->
+<pattern>%d{HH:mm:ss.SSS} %-5level [%X{correlationId}] %logger{36} - %msg%n</pattern>
 ```
 
 ## StructuredLogger
 
-Logger estruturado com campos nomeados:
+Classe final com métodos estáticos (`br.com.archbase.logging.StructuredLogger`). Todas as mensagens saem pelo logger
+de nome `br.com.archbase.logging.StructuredLogger`, **não** pelo da classe que chama — o nível desse logger é o que
+vale.
 
 ```java
 import br.com.archbase.logging.StructuredLogger;
-import org.springframework.stereotype.Service;
 
-@Service
-public class PedidoService {
+StructuredLogger.info("Exportação iniciada", "userId", "123", "operation", "export");
+StructuredLogger.error("Falha na exportação", ex, "userId", "123");
 
-    private static final StructuredLogger log = StructuredLogger.getLogger(PedidoService.class);
+// mensagem só é montada se o nível estiver ligado
+StructuredLogger.log("debug", () -> "Dado: " + calculoCaro());
 
-    public void criarPedido(Pedido pedido) {
-        log.info("Criando pedido")
-            .field("pedidoId", pedido.getId())
-            .field("clienteId", pedido.getClienteId())
-            .field("valor", pedido.getTotal())
-            .log();
+StructuredLogger.withCorrelationId("job-42")
+        .withField("lote", "7")
+        .info("Lote processado");
+```
 
+| Método | Comportamento |
+|---|---|
+| `info`, `warn`, `error`, `debug`, `trace(String, Object...)` | Põe os pares no MDC (valor `null` é ignorado), registra a mensagem e devolve essas chaves ao valor de antes |
+| `error(String, Throwable, Object...)` | Igual, com a exceção |
+| `log(String level, Supplier<String>)` | Nível por nome (`info`, `warn`, `error`, `debug`, `trace`); nome desconhecido não registra nada |
+| `generateCorrelationId()` | UUID sem hífens |
+| `setCorrelationId`, `getCorrelationId` | Grava e lê `correlationId` no MDC |
+| `setTracingContext(traceId, spanId)` | Grava `traceId` e `spanId` no MDC (valores `null` ignorados) |
+| `withCorrelationId(id)`, `withNewCorrelationId()` | `LoggerContext` encadeável (`withField`, `info`, `warn`, `error`, `debug`, `clear`) |
+| `clear()` | `MDC.clear()` |
+
+Pontos que surpreendem:
+
+- Número ímpar de argumentos chave-valor lança `IllegalArgumentException`.
+- `withCorrelationId` e `withField` gravam no MDC e **não removem**: os valores ficam na thread até um `clear()`. Em
+  pool de threads (jobs, consumidores), chame `clear()` ao terminar.
+- `micrometer-tracing` é dependência opcional do pom, mas nada no módulo a usa: `traceId`/`spanId` só entram no MDC
+  por `setTracingContext`.
+- Até a 3.5.0, depois de cada chamada com pares o MDC era apagado inteiro (só `correlationId`, `traceId` e `spanId`
+  eram repostos), e o que a aplicação tinha posto nele se perdia.
+
+### Job fora de requisição HTTP
+
+```java
+public void processarLote(String loteId) {
+    StructuredLogger.setCorrelationId(StructuredLogger.generateCorrelationId());
+    try {
+        StructuredLogger.info("Processando lote", "loteId", loteId);
         // ...
+    } finally {
+        StructuredLogger.clear();
     }
 }
 ```
 
-**Saída formatada (JSON):**
-```json
-{
-  "timestamp": "2023-12-28T10:30:00Z",
-  "level": "INFO",
-  "logger": "com.minhaempresa.PedidoService",
-  "message": "Criando pedido",
-  "correlationId": "abc123-def456",
-  "pedidoId": "123e4567-e89b-12d3-a456-426614174000",
-  "clienteId": "456e7890-e89b-12d3-a456-426614174000",
-  "valor": 150.00
-}
-```
+## Próximos passos
 
-## Níveis de Log
-
-```java
-// Trace (mais detalhado)
-log.trace("Entrando no método").field("param", value).log();
-
-// Debug
-log.debug("Processando item").field("itemId", id).log();
-
-// Info
-log.info("Pedido criado").field("pedidoId", id).log();
-
-// Warning
-log.warn("Estoque baixo")
-    .field("produtoId", produtoId)
-    .field("estoque", estoque)
-    .log();
-
-// Error
-log.error("Erro ao processar pagamento")
-    .field("pedidoId", pedidoId)
-    .exception(e)
-    .log();
-```
-
-## Correlation ID
-
-### Propagação Automática
-
-O correlation ID é propagado automaticamente através de:
-
-1. **Headers HTTP**: `X-Correlation-Id`
-2. **MDC**: `correlationId`
-3. **Mensageria**: Headers de mensagens
-
-### Gerar Novo Correlation ID
-
-```java
-@RestController
-@RequestMapping("/api/pedidos")
-public class PedidoController {
-
-    private final StructuredLogger log = StructuredLogger.getLogger(PedidoController.class);
-
-    @PostMapping
-    public ResponseEntity<Pedido> criar(@RequestBody CriarPedidoRequest request) {
-        // Se não existir correlation ID, gera um novo
-        CorrelationIdContext.generateIfAbsent();
-
-        log.info("Recebida requisição de criação de pedido")
-            .field("clienteId", request.getClienteId())
-            .log();
-
-        Pedido pedido = pedidoService.criar(request);
-
-        return ResponseEntity.ok(pedido);
-    }
-}
-```
-
-### Obter Correlation ID Atual
-
-```java
-String correlationId = CorrelationIdContext.getCorrelationId();
-```
-
-## Contexto Estruturado
-
-### Adicionar Campos ao Contexto
-
-```java
-log.info("Processando pedido")
-    .field("pedidoId", pedido.getId())
-    .field("clienteId", pedido.getClienteId())
-    .field("valorTotal", pedido.getTotal())
-    .field("itens", pedido.getItens().size())
-    .log();
-```
-
-### Objetos Aninhados
-
-```java
-log.info("Dados do cliente")
-    .field("cliente", Map.of(
-        "id", cliente.getId(),
-        "nome", cliente.getNome(),
-        "email", cliente.getEmail()
-    ))
-    .log();
-```
-
-## Markers
-
-Adicione marcadores para filtros:
-
-```java
-import static br.com.archbase.logging.Markers.*;
-
-// Marker de auditoria
-log.info(AUDIT, "Usuário logado")
-    .field("usuario", username)
-    .field("ip", request.getRemoteAddr())
-    .log();
-
-// Marker de performance
-log.info(PERFORMANCE, "Tempo de execução")
-    .field("operacao", "criarPedido")
-    .field("tempoMs", System.currentTimeMillis() - inicio)
-    .log();
-
-// Marker de segurança
-log.warn(SECURITY, "Tentativa de acesso inválida")
-    .field("usuario", username)
-    .field("recurso", recurso)
-    .log();
-```
-
-## Configuração Logback
-
-```xml
-<configuration>
-    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-            <includeMdcKeyName>correlationId</includeMdcKeyName>
-            <includeStructuredArguments>true</includeStructuredArguments>
-        </encoder>
-    </appender>
-
-    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
-        <file>logs/application.log</file>
-        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
-            <fileNamePattern>logs/application-%d{yyyy-MM-dd}.log</fileNamePattern>
-        </rollingPolicy>
-        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-            <includeMdcKeyName>correlationId</includeMdcKeyName>
-        </encoder>
-    </appender>
-
-    <root level="INFO">
-        <appender-ref ref="CONSOLE" />
-        <appender-ref ref="FILE" />
-    </root>
-</configuration>
-```
-
-## Métricas de Logging
-
-Integração com Micrometer:
-
-```yaml
-archbase:
-  logging:
-    metrics:
-      enabled: true
-```
-
-Métricas disponíveis:
-- `logback.events`: Contagem de logs por nível
-- `logback.errors`: Contagem de erros de log
-
-## Próximos Passos
-
-- [Observabilidade](/docs/category/observabilidade) - Métricas e tracing
-- [archbase-event-driven](/docs/modulos/event-driven) - Métricas de CQRS
+- [archbase-resource-logger](/docs/modulos/resource-logger) — log de chamadas de controller
+- [archbase-error-handling](/docs/modulos/error-handling) — nível de log das exceções de API

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg viewBox="0 0 1000 520" xmlns="http://www.w3.org/2000/svg" font-family="Inter, system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <defs>
+    <marker id="seta" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#0284c7"/></marker>
+    <marker id="setaCinza" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#555"/></marker>
+    <marker id="setaVermelha" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#dc2626"/></marker>
+    <marker id="setaAmbar" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#f59e0b"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="520" rx="14" fill="#ffffff"/>
+  <text x="500.0" y="32" font-size="18" font-weight="700" fill="#1a1a1a" text-anchor="middle">Bases de entidade (br.com.archbase.ddd.domain.base)</text>
+  <rect x="20" y="56" width="470" height="380" rx="14" fill="#f8fafc" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="38" y="82" font-size="13" font-weight="700" fill="#0284c7" text-anchor="start">Entidades JPA  (@MappedSuperclass, id String)</text>
+  <rect x="40" y="100" width="210" height="110" rx="8" fill="#f8fafc" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="145.0" y="129.26250000000002" font-size="12.5" font-weight="700" fill="#1a1a1a" text-anchor="middle">PersistenceEntityBase</text>
+  <text x="145.0" y="145.8215" font-size="11" font-weight="400" fill="#555" text-anchor="middle">ID, CODIGO, VERSAO (@Version)</text>
+  <text x="145.0" y="161.77149999999997" font-size="11" font-weight="400" fill="#555" text-anchor="middle">DH_CRIACAO, USUARIO_CRIOU</text>
+  <text x="145.0" y="176.1555" font-size="9.5" font-weight="400" fill="#555" text-anchor="middle">DH_ATUALIZACAO,</text>
+  <text x="145.0" y="189.9305" font-size="9.5" font-weight="400" fill="#555" text-anchor="middle">ULTIMO_USUARIO_ALTEROU</text>
+  <rect x="40" y="280" width="210" height="90" rx="8" fill="#f8fafc" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="145.0" y="312.7185" font-size="11.5" font-weight="700" fill="#1a1a1a" text-anchor="middle">TenantPersistenceEntityBase</text>
+  <text x="145.0" y="328.87149999999997" font-size="11" font-weight="400" fill="#555" text-anchor="middle">+ TENANT_ID (@TenantId)</text>
+  <text x="145.0" y="344.82149999999996" font-size="11" font-weight="400" fill="#555" text-anchor="middle">isolamento por tenant</text>
+  <path d="M 145 276 L 145 214" stroke="#555" stroke-width="1.6" fill="none" marker-end="url(#setaCinza)"/>
+  <text x="155" y="248" font-size="10.5" font-weight="400" fill="#555" text-anchor="start">extends</text>
+  <rect x="270" y="100" width="200" height="110" rx="8" fill="#f8fafc" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="370.0" y="134.178" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">CompanyPersistence-</text>
+  <text x="370.0" y="151.57800000000003" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">EntityBase</text>
+  <text x="370.0" y="167.934" font-size="11" font-weight="400" fill="#555" text-anchor="middle">não estende as outras</text>
+  <text x="370.0" y="183.884" font-size="11" font-weight="400" fill="#555" text-anchor="middle">+ TENANT_ID e COMPANY_ID</text>
+  <rect x="270" y="280" width="200" height="90" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="370.0" y="312.878" font-size="12" font-weight="700" fill="#dc2626" text-anchor="middle">sem validate()</text>
+  <text x="370.0" y="329.234" font-size="11" font-weight="400" fill="#555" text-anchor="middle">não genéricas;</text>
+  <text x="370.0" y="345.18399999999997" font-size="11" font-weight="400" fill="#555" text-anchor="middle">equals/hashCode de Object</text>
+  <text x="40" y="400" font-size="11" font-weight="400" fill="#333" text-anchor="start">Construtor: id = UUID, version = 1, DH_CRIACAO = now().</text>
+  <text x="40" y="418" font-size="11" font-weight="400" fill="#333" text-anchor="start">Usuários de auditoria: @EnableJpaAuditing (starter-core).</text>
+  <rect x="510" y="56" width="470" height="380" rx="14" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <text x="528" y="82" font-size="13" font-weight="700" fill="#0284c7" text-anchor="start">Modelo de domínio  (sem JPA, id ArchbaseIdentifier)</text>
+  <rect x="530" y="100" width="200" height="80" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="630.0" y="136.01250000000002" font-size="12.5" font-weight="700" fill="#1a1a1a" text-anchor="middle">Entity&lt;T, ID&gt;</text>
+  <text x="630.0" y="152.5715" font-size="11" font-weight="400" fill="#555" text-anchor="middle">contrato (contracts)</text>
+  <rect x="760" y="100" width="200" height="80" rx="8" fill="#ffffff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="860.0" y="128.03750000000002" font-size="12.5" font-weight="700" fill="#1a1a1a" text-anchor="middle">AggregateRoot&lt;T, ID&gt;</text>
+  <text x="860.0" y="144.5965" font-size="11" font-weight="400" fill="#555" text-anchor="middle">extends Entity</text>
+  <text x="860.0" y="160.54649999999998" font-size="11" font-weight="400" fill="#555" text-anchor="middle">ID extends Identifier</text>
+  <path d="M 760 140 L 734 140" stroke="#555" stroke-width="1.6" fill="none" marker-end="url(#setaCinza)"/>
+  <rect x="530" y="250" width="200" height="110" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="630.0" y="285.0625" font-size="12.5" font-weight="700" fill="#1a1a1a" text-anchor="middle">DomainEntityBase&lt;T&gt;</text>
+  <text x="630.0" y="301.62149999999997" font-size="11" font-weight="400" fill="#555" text-anchor="middle">T = agregado dono</text>
+  <text x="630.0" y="317.57149999999996" font-size="11" font-weight="400" fill="#555" text-anchor="middle">equals/hashCode pelo id</text>
+  <text x="630.0" y="333.52149999999995" font-size="11" font-weight="400" fill="#555" text-anchor="middle">abstract validate()</text>
+  <rect x="760" y="250" width="200" height="110" rx="8" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="860.0" y="284.90299999999996" font-size="12" font-weight="700" fill="#1a1a1a" text-anchor="middle">DomainAggregatorBase&lt;T&gt;</text>
+  <text x="860.0" y="301.25899999999996" font-size="11" font-weight="400" fill="#555" text-anchor="middle">implements AggregateRoot&lt;T,</text>
+  <text x="860.0" y="317.20899999999995" font-size="11" font-weight="400" fill="#555" text-anchor="middle">Identifier&gt;; setters</text>
+  <text x="860.0" y="333.15899999999993" font-size="11" font-weight="400" fill="#555" text-anchor="middle">abstract validate()</text>
+  <path d="M 630 246 L 630 184" stroke="#555" stroke-width="1.6" fill="none" marker-end="url(#setaCinza)" stroke-dasharray="5,4"/>
+  <path d="M 860 246 L 860 184" stroke="#555" stroke-width="1.6" fill="none" marker-end="url(#setaCinza)" stroke-dasharray="5,4"/>
+  <text x="640" y="218" font-size="10.5" font-weight="400" fill="#555" text-anchor="start">implements</text>
+  <text x="870" y="218" font-size="10.5" font-weight="400" fill="#555" text-anchor="start">implements</text>
+  <text x="530" y="400" font-size="11" font-weight="400" fill="#333" text-anchor="start">T extends AggregateRoot&lt;T, Identifier&gt;: o id do agregado</text>
+  <text x="530" y="418" font-size="11" font-weight="400" fill="#333" text-anchor="start">tem de ser exatamente Identifier, não um id tipado.</text>
+  <rect x="20" y="452" width="960" height="50" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="500.0" y="480.66850000000005" font-size="11.5" font-weight="400" fill="#333" text-anchor="middle">Conversão entre os dois mundos fica num adaptador: ResourceEntity.fromDomain(resource) / resourceEntity.toDomain() no archbase-security.</text>
+</svg>
