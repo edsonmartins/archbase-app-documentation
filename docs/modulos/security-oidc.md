@@ -18,6 +18,7 @@ login próprio do Archbase. O token do IdP prova **quem** é a pessoa; **o que**
 | Logout | Revoga o token do IdP nesta aplicação e devolve o `end_session_endpoint` |
 | Back-channel logout | OIDC Back-Channel Logout 1.0 |
 | Migração entre IdPs | Exportação, dry-run com hash e execução, para trocar o login próprio por um IdP sem recadastrar ninguém |
+| Entrada por SCIM 2.0 | O IdP (Entra ID, Okta) cria, altera e desativa usuários em `/scim/v2`. A partir da 4.1.0 |
 
 ## Ativação
 
@@ -113,6 +114,10 @@ e hífen (até 40), e **não deve ser trocado depois de em uso**.
 | `logout.backchannel.max-age` | `5m` | De 1 s a 15 min |
 | `logout.backchannel.token-lifetime` | `24h` | De 1 min a 30 dias; precisa cobrir o access token mais longo do IdP |
 | `logout.backchannel.revoke-local-sessions` | `true` | Também revoga as sessões locais. Só funciona com `claims.subject=sub` |
+| `scim.enabled` | `false` | Liga o `/scim/v2` para este provedor (4.1.0) |
+| `scim.token-max-validity` | `365d` | De 1 dia a 10 anos. Validade máxima (e padrão) de um token SCIM |
+| `scim.allow-link-existing` | `true` | O IdP pode assumir quem já existia no tenant com o mesmo e-mail. `false`: só enxerga o que ele criou |
+| `scim.external-id-is-subject` | `false` | O `externalId` do SCIM é o mesmo valor de `claims.subject` (Okta: sim; Entra: só mapeando `externalId` ← `objectId`). Grava também o vínculo do login |
 
 Globais:
 
@@ -227,6 +232,9 @@ Administrativos — exigem `isAdministrator` (sem ele, `403` sem corpo) e um ten
 | `POST /api/v1/security/identity-migration/plan` | Dry-run: relatório e `planHash` |
 | `POST /api/v1/security/identity-migration/execute` | Grava, se o `planHash` ainda for o do relatório |
 | `GET /api/v1/security/identity-migration/history` | Execuções e dry-runs do tenant |
+| `POST /api/v1/security/scim/tokens` | Só com `scim.enabled`. `{"providerId", "description"?, "validityDays"?}`; devolve o token SCIM **uma única vez** |
+| `GET /api/v1/security/scim/tokens` | Tokens SCIM do tenant, sem o valor |
+| `DELETE /api/v1/security/scim/tokens/{id}` | Revoga |
 
 ## Logout e revogação
 
@@ -253,6 +261,45 @@ Para trocar o login próprio por um IdP (por exemplo, o login do Archbase pelo A
 
 Dry-run e execução ficam registrados em `SEGURANCA_MIGRACAO_IDENTIDADE`.
 
+## Entrada de usuários por SCIM
+
+A partir da 4.1.0. Com `scim.enabled=true` num provedor, o Archbase é servidor SCIM 2.0 (RFC 7643/7644) em
+`/scim/v2`: o IdP cria, altera e desativa usuários, e o administrador continua dando grupos e perfis nas telas do
+archbase-react.
+
+Serve para IdP que **envia** SCIM para aplicações: Entra ID (provisionamento de aplicativo empresarial) e Okta (app
+SCIM 2.0). Keycloak, Auth0 e ArchGuard não enviam; para eles o caminho continua sendo o vínculo por e-mail ou o
+`users.provisioning=jit` no primeiro login.
+
+```properties
+archbase.security.oidc.providers.entra.scim.enabled=true
+```
+
+1. O administrador do tenant gera um token: `POST /api/v1/security/scim/tokens` com `{"providerId": "entra"}`.
+2. No IdP, a URL do locatário é `https://<sua-api>/scim/v2` e o token secreto é o `token` devolvido (no Okta,
+   autenticação "HTTP Header").
+3. O IdP consulta `GET /Users?filter=userName eq "..."`, cria com `POST /Users`, altera com `PATCH`/`PUT` e desativa
+   com `PATCH active=false` ou `DELETE`.
+
+Regras:
+
+- **Tenant do token.** Cada token SCIM é de um provedor e de um tenant; `X-TENANT-ID` diferente é `403
+  TENANT_MISMATCH`. O token só vale em `/scim/v2`, e o `/scim/v2` só aceita token SCIM.
+- **O que o IdP vê.** Quem ele gerencia e, com `allow-link-existing`, quem não é gerenciado por ninguém e não é
+  administrador. Administrador nunca é assumido; usuário de outro provedor ou de outro tenant é `404`.
+- **Criação.** Sem senha local, sem grupo, sem perfil e nunca administrador (`isAdministrator` no corpo é ignorado).
+  O `UserServiceListener` da aplicação é chamado, como no cadastro pela tela. Já existindo usuário com o e-mail, o
+  `POST` o assume (se puder) em vez de duplicar; senão, `409 uniqueness`.
+- **Atributos.** `userName`, e-mail, nome (`displayName`, senão `name.formatted`, senão `givenName familyName`),
+  `nickName`, `externalId`, `active` e o `employeeNumber` da extensão enterprise. Os demais são aceitos e ignorados.
+- **Desativação.** `active=false` e `DELETE` marcam o usuário inativo e revogam as sessões locais; o token do IdP passa
+  a ser recusado com `403 USER_DISABLED`. Nada é apagado, e um `POST` depois do `DELETE` reativa.
+- **Fora:** `/Groups`, bulk, ordenação, ETag e filtros além de `atributo eq "valor"` (`userName`, `externalId`,
+  `emails.value`, `id`).
+
+O sentido inverso (usuário criado no archbase-react ir para o IdP) ainda não existe; o desenho está na
+[proposta de provisionamento](https://github.com/edsonmartins/archbase-app-framework/blob/main/archbase-security-oidc/PROPOSTA_PROVISIONAMENTO_DE_USUARIOS.md).
+
 ## Tabelas
 
 Criadas por JDBC, fora do mapeamento JPA — projeto com `ddl-auto=validate` não passa a exigi-las. Seguem
@@ -264,6 +311,8 @@ Criadas por JDBC, fora do mapeamento JPA — projeto com `ddl-auto=validate` nã
 | `SEGURANCA_TOKEN_EXTERNO_REVOGADO` | Hash dos tokens do IdP revogados pelo logout, até o `exp` |
 | `SEGURANCA_LOGOUT_EXTERNO` | Cortes do back-channel. Só criada se algum provedor ligar o back-channel |
 | `SEGURANCA_MIGRACAO_IDENTIDADE` | Histórico da migração de identidades |
+| `SEGURANCA_SCIM_TOKEN` | Tokens SCIM (SHA-256, provedor, tenant, validade, revogação, último uso). Só com `scim.enabled` |
+| `SEGURANCA_SCIM_USUARIO` | Usuário → provedor que o gerencia, `externalId` e remoção. Só com `scim.enabled` |
 
 ## Códigos de erro
 
@@ -280,6 +329,8 @@ Criadas por JDBC, fora do mapeamento JPA — projeto com `ddl-auto=validate` nã
 | 400 | `NOT_AN_OIDC_SESSION` | `/oidc/logout` chamado sem token de IdP |
 | 400/404/409 | `INVALID_REQUEST`, `UNKNOWN_PROVIDER`, `USER_NOT_FOUND`, `IDENTITY_ALREADY_LINKED`, `USER_ALREADY_LINKED` | API de vínculo |
 | 400/409 | `TENANT_REQUIRED`, `UNKNOWN_PROVIDER`, `INVALID_REQUEST`, `TOO_MANY_ENTRIES`, `PLAN_REQUIRED`, `PLAN_CHANGED` | API de migração |
+| 400/404 | `TENANT_REQUIRED`, `INVALID_REQUEST`, `UNKNOWN_PROVIDER`, `SCIM_DISABLED`, `TOKEN_NOT_FOUND` | API de tokens SCIM |
+| 400/403/404/409 | `invalidValue`, `invalidFilter`, `invalidSyntax`, `noTarget`, `uniqueness` | `/scim/v2`, no formato SCIM (`urn:ietf:params:scim:api:messages:2.0:Error`) |
 | 400 | `invalid_request` | Back-channel, no formato da especificação (`error`/`error_description`) |
 
 ## Convivência com o Control Plane
