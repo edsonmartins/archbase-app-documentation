@@ -17,7 +17,7 @@ agregados e os estilos declarados com as anotações de [archbase-architecture](
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-architecture-rules</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
     <scope>test</scope>
 </dependency>
 ```
@@ -249,7 +249,7 @@ ArchbaseArchitectureRules.forNamespace("com.acme.app")
   agregado. Por isso fica fora de `withAllRules()`.
 - `ExampleArchitectureTest` (pacote `examples`) está em `src/main` com `@Disabled`; serve só de leitura.
 - O módulo `archbase-validation-ddd-model` (`ArchbaseRules`) tem predicados antigos para o modelo de agregados que,
-  na 4.0.0, não selecionam campo nenhum e falham com "failed to check any classes". Use `withAggregateRules()`.
+  até a 4.1.0, não selecionam campo nenhum e falham com "failed to check any classes". Use `withAggregateRules()`.
 
 ## Boas práticas
 

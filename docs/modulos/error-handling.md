@@ -18,7 +18,7 @@ com `ArchbaseRuntimeException` ou com um handler próprio. Veja o [guia de trata
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-error-handling</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
 </dependency>
 ```
 

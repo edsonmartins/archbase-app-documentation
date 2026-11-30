@@ -24,7 +24,7 @@ Com o módulo ligado e **sem licença**, a instância entra em modo restrito: to
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-controlplane</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
 </dependency>
 ```
 

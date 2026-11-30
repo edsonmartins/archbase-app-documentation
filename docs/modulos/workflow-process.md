@@ -18,7 +18,7 @@ resultado de uma execução é o `WorkReport` devolvido pela chamada, e nada mai
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-workflow-process</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
 </dependency>
 ```
 
