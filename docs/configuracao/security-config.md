@@ -5,7 +5,7 @@ sidebar_position: 1
 
 # Configuração de Segurança
 
-Referência das propriedades lidas pelo `archbase-security` 4.1.0, com o valor padrão que o código usa. O que ligar em
+Referência das propriedades lidas pelo `archbase-security` 4.1.1, com o valor padrão que o código usa. O que ligar em
 produção, e em que ordem, está em [Endurecimento de segurança](./security-hardening).
 
 :::info Os padrões preservam o comportamento antigo

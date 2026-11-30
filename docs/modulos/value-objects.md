@@ -16,7 +16,7 @@ Nenhum starter traz este módulo; declare-o:
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-value-objects</artifactId>
-    <version>4.1.0</version>
+    <version>4.1.1</version>
 </dependency>
 ```
 

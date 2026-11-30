@@ -5,7 +5,7 @@ sidebar_position: 7
 
 # Guia de Segurança
 
-Do zero até endpoints protegidos com `archbase-security` 4.1.0: dependência, propriedades, login, anotações,
+Do zero até endpoints protegidos com `archbase-security` 4.1.1: dependência, propriedades, login, anotações,
 concessão de permissões, endpoints públicos e testes. A referência completa do módulo está em
 [archbase-security](/docs/modulos/security).
 
@@ -21,7 +21,7 @@ Você **não** escreve controller de login, refresh, logout, reset de senha nem 
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter</artifactId>
-    <version>4.1.0</version>
+    <version>4.1.1</version>
 </dependency>
 ```
 
