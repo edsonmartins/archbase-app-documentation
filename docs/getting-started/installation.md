@@ -11,6 +11,7 @@ Este guia mostra como adicionar o Archbase Framework a um projeto Spring Boot e 
 
 | Archbase | Spring Boot | Java | Build |
 |----------|-------------|------|-------|
+| 4.1.0 | 4.1.x (o framework é construído com 4.1.2) | 25 | Maven 3.6+ ou Gradle |
 | 4.0.0 | 4.1.x (o framework é construído com 4.1.2) | 25 | Maven 3.6+ ou Gradle |
 
 A linha 1.x fica na branch `V1` do repositório e não é coberta por esta documentação.
@@ -45,7 +46,7 @@ Starters opcionais, fora do `archbase-starter`: `archbase-starter-hypersistence`
 ```xml title="pom.xml"
 <properties>
     <java.version>25</java.version>
-    <archbase.version>4.0.0</archbase.version>
+    <archbase.version>4.1.0</archbase.version>
 </properties>
 
 <dependencies>
@@ -86,7 +87,7 @@ java {
 }
 
 dependencies {
-    implementation 'br.com.archbase:archbase-starter:4.0.0'
+    implementation 'br.com.archbase:archbase-starter:4.1.0'
     implementation 'org.springframework.boot:spring-boot-starter-web'
     runtimeOnly 'org.postgresql:postgresql'
 }
@@ -175,21 +176,21 @@ Os starters são a forma recomendada. Módulos avulsos também podem ser declara
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-event-driven</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
 </dependency>
 
 <!-- Objetos de valor brasileiros (nenhum starter traz) -->
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-value-objects</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
 </dependency>
 
 <!-- Regras de arquitetura para testes -->
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-architecture-rules</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
     <scope>test</scope>
 </dependency>
 ```

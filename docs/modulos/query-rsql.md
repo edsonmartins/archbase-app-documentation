@@ -18,7 +18,7 @@ direto:
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-query</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
 </dependency>
 ```
 

@@ -18,7 +18,7 @@ O `archbase-starter` já inclui multi-tenancy, segurança e o core:
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter</artifactId>
-    <version>4.0.0</version>
+    <version>4.1.0</version>
 </dependency>
 ```
 
