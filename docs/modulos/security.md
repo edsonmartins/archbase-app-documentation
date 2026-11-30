@@ -32,7 +32,7 @@ O caminho normal é o starter completo (core + segurança + multitenancy):
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter</artifactId>
-    <version>4.1.0</version>
+    <version>4.1.1</version>
 </dependency>
 ```
 
@@ -322,7 +322,9 @@ Authorization: Bearer 3f2b8c1e-0d4a-4c55-9b7e-2a1f6c9d8e70
 
 Também é aceito cru no header e em `?token=` (com `jwt.accept-token-query-param=true`). Rotas:
 `POST /api/v1/apiToken/create` (devolve o valor **uma única vez**), `GET /api/v1/apiToken/activate` (anônima) e
-`POST /api/v1/apiToken/revoke`. Só o hash SHA-256 é gravado. Os endpoints de criação, revogação e listagem são
+`POST /api/v1/apiToken/{id}/revoke` (`204`, ou `404` se não há token com esse id no tenant; desde a 4.1.1). Só o hash
+SHA-256 é gravado, e a listagem devolve `token` nulo: revogue pelo id. O antigo `POST /api/v1/apiToken/revoke?token=`
+continua, mas responde 200 mesmo quando não acha o token. Os endpoints de criação, revogação e listagem são
 administrativos: quem pode chamá-los depende de `archbase.security.admin-endpoints.policy`.
 
 ### Ganchos de negócio

@@ -12,12 +12,12 @@ starters de base. É a combinação recomendada para aplicação com login e ten
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-starter</artifactId>
-    <version>4.1.0</version>
+    <version>4.1.1</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'br.com.archbase:archbase-starter:4.1.0'
+implementation 'br.com.archbase:archbase-starter:4.1.1'
 ```
 
 Não há BOM do Archbase: use a mesma versão em todos os módulos `br.com.archbase` da aplicação.

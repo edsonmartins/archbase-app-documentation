@@ -20,7 +20,7 @@ no `application.properties`. Você instancia o gerenciador (ou o declara como `@
 <dependency>
     <groupId>br.com.archbase</groupId>
     <artifactId>archbase-plugin-manager</artifactId>
-    <version>4.1.0</version>
+    <version>4.1.1</version>
 </dependency>
 ```
 
@@ -216,7 +216,7 @@ classpath**. No Java 25, declare-o explicitamente no build do plugin:
             <path>
                 <groupId>br.com.archbase</groupId>
                 <artifactId>archbase-plugin-manager</artifactId>
-                <version>4.1.0</version>
+                <version>4.1.1</version>
             </path>
         </annotationProcessorPaths>
     </configuration>
